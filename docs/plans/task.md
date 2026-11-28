@@ -30,3 +30,7 @@
 | Task 28 | Create Frontend CI Workflow (`.github/workflows/frontend-ci.yml`) | Complete |
 | Task 29 | Create Security & Quality Scan Workflow (`.github/workflows/security-scan.yml`) | Complete |
 | Task 30 | Full Local Verification & CI Validation | Complete |
+| Task 31 | Verify Local Runtime & Live Services on Kubernetes | Complete |
+| Task 32 | Harden Kubernetes Health Probes & Resource Limits (Postgres & Microservices) | Complete |
+| Task 33 | Implement Dual-Profile Docker Compose Suite & Helper Scripts | Complete |
+| Task 34 | Verify Docker Compose & Kubernetes Cluster Stability End-to-End | Complete |
