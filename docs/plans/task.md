@@ -38,8 +38,8 @@
 | Task 36 | Fix user-service Google OAuth, Mass Assignment, IDOR & Health Checks | Complete |
 | Task 37 | Fix product-service Reservation Locking, Expiry & Pricing Truth | Complete |
 | Task 38 | Fix order-service Server Pricing, COD Stock Confirm & Rider Security | Complete |
-| Task 39 | Fix payment-service Verification Auth, Order Sync & Callback Guard | In Progress |
-| Task 40 | Fix notification-service Privacy Guard & Provider Dispatch Hooks | Pending |
+| Task 39 | Fix payment-service Verification Auth, Order Sync & Callback Guard | Complete |
+| Task 40 | Fix notification-service Privacy Guard & Provider Dispatch Hooks | In Progress |
 | Task 41 | Align Frontend Token Forwarding & E2E Verification Scripts | Pending |
 | Task 42 | Harden Gateway, Dockerfiles, Compose Healthchecks & K8s Manifests | Pending |
 | Task 43 | Tighten ruff.toml & GitHub Actions DevSecOps Workflows | Pending |
