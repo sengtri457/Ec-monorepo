@@ -1,5 +1,9 @@
+import hmac
+import logging
+from django.conf import settings
 from django.db.models import Q
 from rest_framework import status, generics, permissions
+from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from django.db import connection
@@ -17,13 +21,19 @@ from apps.orders.serializers import (
     CheckoutInputSerializer,
     OrderStatusUpdateSerializer,
     DeliveryShipmentSerializer,
+    PublicDeliveryShipmentSerializer,
+    RiderLocationUpdateSerializer,
     AdminOrderListSerializer,
     AdminOrderDetailSerializer,
 )
 from apps.core.admin_permissions import IsAdminOrStaffUser
+from apps.core.permissions import IsInternalService, has_valid_internal_key
 from apps.orders.services import CheckoutService
 from apps.orders.client import ProductServiceClient, NotificationServiceClient
 from apps.cart.views import get_or_create_cart, get_current_user_id
+
+logger = logging.getLogger(__name__)
+
 
 class HealthCheckView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -33,8 +43,9 @@ class HealthCheckView(APIView):
         try:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT 1")
-        except Exception as e:
-            db_status = f"unhealthy: {str(e)}"
+        except Exception as exc:
+            logger.exception("Order service health check database error")
+            db_status = f"unhealthy: {exc}" if settings.DEBUG else "unhealthy"
 
         return Response({
             "service": "order-service",
@@ -82,8 +93,12 @@ class CheckoutView(APIView):
                 for ci in selected_items
             ]
 
-        # In testing or local environment, skip_reservation can be passed via header
-        skip_reservation = request.headers.get('X-Skip-Stock-Reservation', '').lower() == 'true'
+        # Only internal debug callers may bypass stock reservation
+        skip_reservation = bool(
+            settings.DEBUG
+            and has_valid_internal_key(request)
+            and request.headers.get('X-Skip-Stock-Reservation', '').lower() == 'true'
+        )
 
         order = CheckoutService.process_checkout(
             customer_data=customer_data,
@@ -95,8 +110,10 @@ class CheckoutView(APIView):
 
         pay_method = customer_data.get('payment_method', 'KHQR').upper()
         if pay_method == 'COD':
+            if order.stock_reservation_id:
+                ProductServiceClient.confirm_stock(str(order.stock_reservation_id))
             from apps.orders.fulfillment import FulfillmentService
-            FulfillmentService.create_shipment_for_order(order)
+            FulfillmentService.create_shipment_for_order(order, payment_method='COD')
             order.refresh_from_db()
 
         response_data = {
@@ -143,7 +160,26 @@ class OrderDetailView(generics.RetrieveAPIView):
         # Prevent enumeration / IDOR: unauthenticated requests without token get empty queryset -> 404
         return Order.objects.none()
 
-from apps.core.permissions import IsInternalService
+class InternalOrderSummaryView(APIView):
+    permission_classes = [IsInternalService]
+
+    def get(self, request, order_id):
+        try:
+            order = Order.objects.get(id=order_id)
+        except Order.DoesNotExist:
+            return Response({"error": "Order not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        return Response({
+            "id": str(order.id),
+            "order_number": order.order_number,
+            "user_id": order.user_id,
+            "guest_access_token": order.guest_access_token,
+            "total_usd": str(order.total_usd),
+            "total_khr": order.total_khr,
+            "payment_status": order.payment_status,
+            "status": order.status,
+        }, status=status.HTTP_200_OK)
+
 
 class InternalOrderStatusUpdateView(APIView):
     permission_classes = [IsInternalService]
@@ -204,7 +240,7 @@ class PublicDeliveryTrackingView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        serializer = DeliveryShipmentSerializer(shipment)
+        serializer = PublicDeliveryShipmentSerializer(shipment)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 class OrderDetailDeliveryView(APIView):
@@ -240,6 +276,22 @@ class OrderDetailDeliveryView(APIView):
 class RiderLocationUpdateView(APIView):
     permission_classes = [permissions.AllowAny]
 
+    def _is_authorized(self, request, shipment: DeliveryShipment) -> bool:
+        received_rider_token = (
+            request.headers.get('X-Rider-Token')
+            or request.query_params.get('token')
+            or ''
+        )
+        if shipment.rider_token and received_rider_token and hmac.compare_digest(
+            received_rider_token, shipment.rider_token
+        ):
+            return True
+
+        try:
+            return IsAdminOrStaffUser().has_permission(request, self)
+        except (PermissionDenied, AuthenticationFailed):
+            return False
+
     def patch(self, request, tracking_number):
         try:
             shipment = DeliveryShipment.objects.get(tracking_number__iexact=tracking_number.strip())
@@ -249,20 +301,19 @@ class RiderLocationUpdateView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        lat = request.data.get('latitude')
-        lng = request.data.get('longitude')
-        heading = request.data.get('heading')
-        speed = request.data.get('speed')
+        if not self._is_authorized(request, shipment):
+            raise PermissionDenied("Valid X-Rider-Token or administrator credentials required.")
 
-        if lat is None or lng is None:
-            return Response({"error": "Latitude and longitude required."}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = RiderLocationUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated = serializer.validated_data
 
-        shipment.current_lat = lat
-        shipment.current_lng = lng
-        if heading is not None:
-            shipment.heading = heading
-        if speed is not None:
-            shipment.speed = speed
+        shipment.current_lat = validated['latitude']
+        shipment.current_lng = validated['longitude']
+        if 'heading' in validated:
+            shipment.heading = validated['heading']
+        if 'speed' in validated:
+            shipment.speed = validated['speed']
 
         # Transition status to OUT_FOR_DELIVERY if first live location ping
         if shipment.status in ['PENDING_DISPATCH', 'PACKED', 'PICKED_UP']:
@@ -278,7 +329,7 @@ class RiderLocationUpdateView(APIView):
             )
 
         shipment.save(update_fields=['current_lat', 'current_lng', 'heading', 'speed', 'status', 'updated_at'])
-        return Response(DeliveryShipmentSerializer(shipment).data, status=status.HTTP_200_OK)
+        return Response(PublicDeliveryShipmentSerializer(shipment).data, status=status.HTTP_200_OK)
 
 class InternalShipmentStatusUpdateView(APIView):
     permission_classes = [IsInternalService]
@@ -351,8 +402,20 @@ class AdminOrderListView(APIView):
                 Q(customer_email__icontains=search)
             )
 
-        limit = min(int(request.query_params.get('limit', 50)), 200)
-        offset = int(request.query_params.get('offset', 0))
+        try:
+            limit = int(request.query_params.get('limit', '50'))
+            offset = int(request.query_params.get('offset', '0'))
+        except (TypeError, ValueError):
+            return Response(
+                {"error": {"code": "INVALID_PAGINATION", "message": "Parameters 'limit' and 'offset' must be integers."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if limit < 1 or offset < 0:
+            return Response(
+                {"error": {"code": "INVALID_PAGINATION", "message": "'limit' must be >= 1 and 'offset' must be >= 0."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        limit = min(limit, 200)
         total_count = qs.count()
 
         serializer = AdminOrderListSerializer(qs[offset:offset+limit], many=True)
@@ -406,8 +469,11 @@ class AdminOrderStatusUpdateView(APIView):
             )
 
         if order.payment_status == 'PAID' and old_payment != 'PAID':
+            if order.stock_reservation_id:
+                ProductServiceClient.confirm_stock(str(order.stock_reservation_id))
             from apps.orders.fulfillment import FulfillmentService
             FulfillmentService.create_shipment_for_order(order)
+            NotificationServiceClient.send_order_confirmation(order)
 
         if order.status == 'CANCELLED' and old_status != 'CANCELLED':
             if order.stock_reservation_id:

@@ -76,7 +76,19 @@ class TestOrderService:
 
     @patch('apps.orders.client.ProductServiceClient.reserve_stock')
     def test_checkout_success(self, mock_reserve, api_client, shipping_method):
-        mock_reserve.return_value = {"id": "11111111-2222-3333-4444-555555555555", "status": "PENDING"}
+        mock_reserve.return_value = {
+            "id": "11111111-2222-3333-4444-555555555555",
+            "status": "PENDING",
+            "items": [{
+                "variant_id": 10,
+                "sku": "JEANS-BLU-32",
+                "product_title": "Denim Jeans",
+                "size": "32",
+                "color": "Blue",
+                "unit_price": "40.00",
+                "quantity": 2,
+            }],
+        }
 
         payload = {
             "name": "Dara Chan",
@@ -116,7 +128,19 @@ class TestOrderService:
 
     @patch('apps.orders.client.ProductServiceClient.reserve_stock')
     def test_checkout_with_tax_rate_override(self, mock_reserve, api_client, shipping_method):
-        mock_reserve.return_value = {"id": "11111111-2222-3333-4444-555555555555", "status": "PENDING"}
+        mock_reserve.return_value = {
+            "id": "11111111-2222-3333-4444-555555555555",
+            "status": "PENDING",
+            "items": [{
+                "variant_id": 10,
+                "sku": "JEANS-BLU-32",
+                "product_title": "Denim Jeans",
+                "size": "32",
+                "color": "Blue",
+                "unit_price": "40.00",
+                "quantity": 2,
+            }],
+        }
 
         payload = {
             "name": "Tax Rate Customer",
@@ -150,7 +174,19 @@ class TestOrderService:
     @patch('apps.orders.client.ProductServiceClient.release_stock')
     @patch('apps.orders.client.ProductServiceClient.reserve_stock')
     def test_checkout_failure_triggers_reservation_release(self, mock_reserve, mock_release, api_client, shipping_method):
-        mock_reserve.return_value = {"id": "99999999-8888-7777-6666-555555555555", "status": "PENDING"}
+        mock_reserve.return_value = {
+            "id": "99999999-8888-7777-6666-555555555555",
+            "status": "PENDING",
+            "items": [{
+                "variant_id": 10,
+                "sku": "JEANS-BLU-32",
+                "product_title": "Denim Jeans",
+                "size": "32",
+                "color": "Blue",
+                "unit_price": "19.99",
+                "quantity": 1,
+            }],
+        }
         mock_release.return_value = True
 
         # Intentionally force order creation to fail by patching Order.objects.create
@@ -208,3 +244,157 @@ class TestOrderService:
         assert order.status == 'PROCESSING'
         assert order.payment_status == 'PAID'
         assert order.status_history.count() == 1
+
+    @patch('apps.orders.client.ProductServiceClient.reserve_stock')
+    def test_checkout_ignores_tampered_client_unit_price(self, mock_reserve, api_client, shipping_method):
+        mock_reserve.return_value = {
+            "id": "11111111-2222-3333-4444-555555555556",
+            "status": "PENDING",
+            "items": [{
+                "variant_id": 10,
+                "sku": "JEANS-BLU-32",
+                "product_title": "Denim Jeans",
+                "size": "32",
+                "color": "Blue",
+                "unit_price": "40.00",
+                "quantity": 2,
+            }],
+        }
+        payload = {
+            "name": "Price Tamper",
+            "email": "tamper@example.com",
+            "phone": "012345678",
+            "city_province": "Phnom Penh",
+            "street_address": "Street 10",
+            "shipping_method": "phnom_penh_express",
+            "payment_method": "KHQR",
+            "items": [{
+                "variant_id": 10,
+                "quantity": 2,
+                "unit_price": "0.01",
+            }],
+        }
+        res = api_client.post('/api/v1/orders/checkout/', payload, format='json')
+        assert res.status_code == status.HTTP_201_CREATED
+        assert Decimal(res.json()['order']['subtotal']) == Decimal('80.00')
+        assert Decimal(res.json()['order']['total_usd']) == Decimal('82.50')
+
+    @patch('apps.orders.client.ProductServiceClient.reserve_stock')
+    def test_checkout_rejects_external_skip_reservation_header(self, mock_reserve, api_client, shipping_method):
+        mock_reserve.return_value = {
+            "id": "11111111-2222-3333-4444-555555555557",
+            "status": "PENDING",
+            "items": [{
+                "variant_id": 10,
+                "sku": "JEANS-BLU-32",
+                "product_title": "Denim Jeans",
+                "size": "32",
+                "color": "Blue",
+                "unit_price": "40.00",
+                "quantity": 1,
+            }],
+        }
+        payload = {
+            "name": "Bypass Test",
+            "email": "bypass@example.com",
+            "phone": "012345678",
+            "city_province": "Phnom Penh",
+            "street_address": "Street 10",
+            "shipping_method": "phnom_penh_express",
+            "payment_method": "KHQR",
+            "items": [{"variant_id": 10, "quantity": 1, "unit_price": "40.00"}],
+        }
+        res = api_client.post(
+            '/api/v1/orders/checkout/',
+            payload,
+            format='json',
+            HTTP_X_SKIP_STOCK_RESERVATION='true',
+        )
+        assert res.status_code == status.HTTP_201_CREATED
+        mock_reserve.assert_called_once()
+
+    @patch('apps.orders.client.ProductServiceClient.confirm_stock')
+    @patch('apps.orders.client.ProductServiceClient.reserve_stock')
+    def test_cod_checkout_confirms_stock_reservation(self, mock_reserve, mock_confirm, api_client, shipping_method):
+        res_id = "11111111-2222-3333-4444-555555555558"
+        mock_reserve.return_value = {
+            "id": res_id,
+            "status": "PENDING",
+            "items": [{
+                "variant_id": 10,
+                "sku": "JEANS-BLU-32",
+                "product_title": "Denim Jeans",
+                "size": "32",
+                "color": "Blue",
+                "unit_price": "40.00",
+                "quantity": 1,
+            }],
+        }
+        mock_confirm.return_value = True
+        payload = {
+            "name": "COD Customer",
+            "email": "cod@example.com",
+            "phone": "012345678",
+            "city_province": "Phnom Penh",
+            "street_address": "Street 10",
+            "shipping_method": "phnom_penh_express",
+            "payment_method": "COD",
+            "items": [{"variant_id": 10, "quantity": 1, "unit_price": "40.00"}],
+        }
+        res = api_client.post('/api/v1/orders/checkout/', payload, format='json')
+        assert res.status_code == status.HTTP_201_CREATED
+        mock_confirm.assert_called_once_with(res_id)
+
+    def test_cart_rejects_hardcoded_fallback_jwt_secret(self, api_client, shipping_method):
+        import jwt
+        Order.objects.create(
+            order_number="CLO-20261129-JWT999",
+            user_id=999,
+            customer_name="User 999",
+            customer_email="u999@example.com",
+            customer_phone="012345678",
+            city_province="Phnom Penh",
+            street_address="Street 1",
+            shipping_method=shipping_method,
+            subtotal=Decimal("20.00"),
+            shipping_cost=Decimal("2.50"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("22.50"),
+        )
+        forged_token = jwt.encode(
+            {"user_id": 999, "token_type": "access"},
+            "shared-jwt-secret-key-change-in-production",
+            algorithm="HS256",
+        )
+        with override_settings(JWT_SECRET_KEY="rotated-production-jwt-secret-32chars"):
+            res = api_client.get('/api/v1/orders/', HTTP_AUTHORIZATION=f"Bearer {forged_token}")
+            assert res.status_code == status.HTTP_200_OK
+            results = res.json()['results'] if 'results' in res.json() else res.json()
+            assert results == []
+
+    def test_internal_order_summary_endpoint(self, api_client, shipping_method):
+        order = Order.objects.create(
+            order_number="CLO-20261129-SUM",
+            user_id=77,
+            customer_name="Summary Test",
+            customer_email="sum@example.com",
+            customer_phone="012345678",
+            city_province="Phnom Penh",
+            street_address="Street 1",
+            shipping_method=shipping_method,
+            subtotal=Decimal("50.00"),
+            shipping_cost=Decimal("2.50"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("52.50"),
+        )
+        unauth = api_client.get(f'/internal/orders/{order.id}/summary/')
+        assert unauth.status_code == status.HTTP_403_FORBIDDEN
+
+        auth = api_client.get(
+            f'/internal/orders/{order.id}/summary/',
+            HTTP_X_INTERNAL_SERVICE_KEY='ec-internal-shared-secret-key-2026',
+        )
+        assert auth.status_code == status.HTTP_200_OK
+        assert auth.json()['order_number'] == "CLO-20261129-SUM"
+        assert Decimal(auth.json()['total_usd']) == Decimal("52.50")
+        assert auth.json()['user_id'] == 77

@@ -161,3 +161,40 @@ class TestAdminOrders:
         assert patch_res.json()["status"] == "CANCELLED"
 
         mock_release_stock.assert_called_once_with(reservation_id, allow_restock_confirmed=True)
+
+    @patch('apps.orders.client.NotificationServiceClient.send_order_confirmation')
+    @patch('apps.orders.client.ProductServiceClient.confirm_stock')
+    def test_admin_mark_paid_confirms_stock_and_notifies(
+        self, mock_confirm_stock, mock_notify, api_client, shipping_method
+    ):
+        mock_confirm_stock.return_value = True
+        mock_notify.return_value = True
+        reservation_id = "12345678-abcd-ef01-2345-6789abcdef02"
+        order = Order.objects.create(
+            order_number="ORD-TEST-PAID-1",
+            customer_name="Paid Test",
+            customer_email="paid@example.com",
+            customer_phone="012999777",
+            city_province="Phnom Penh",
+            street_address="St 310",
+            shipping_method=shipping_method,
+            subtotal=Decimal("40.00"),
+            shipping_cost=Decimal("2.50"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("42.50"),
+            status="PENDING",
+            payment_status="UNPAID",
+            stock_reservation_id=reservation_id,
+        )
+
+        patch_res = api_client.patch(f'/api/v1/orders/admin/{order.order_number}/status/', {
+            "payment_status": "PAID",
+            "status": "PROCESSING",
+        }, format='json')
+        assert patch_res.status_code == status.HTTP_200_OK
+        mock_confirm_stock.assert_called_once_with(reservation_id)
+        mock_notify.assert_called_once()
+
+    def test_admin_orders_invalid_pagination_returns_400(self, api_client):
+        res = api_client.get('/api/v1/orders/admin/?limit=abc')
+        assert res.status_code == status.HTTP_400_BAD_REQUEST

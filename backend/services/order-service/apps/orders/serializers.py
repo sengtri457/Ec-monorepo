@@ -108,6 +108,7 @@ class DeliveryShipmentSerializer(serializers.ModelSerializer):
             'id',
             'order_number',
             'tracking_number',
+            'rider_token',
             'courier_name',
             'courier_phone',
             'driver_name',
@@ -134,6 +135,48 @@ class DeliveryShipmentSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
+
+
+class PublicDeliveryShipmentSerializer(serializers.ModelSerializer):
+    """Sanitized shipment payload for unauthenticated tracking lookups (omits customer/driver PII)."""
+    timeline = DeliveryTimelineEventSerializer(many=True, read_only=True)
+    order_number = serializers.CharField(source='order.order_number', read_only=True)
+
+    class Meta:
+        model = DeliveryShipment
+        fields = [
+            'id',
+            'order_number',
+            'tracking_number',
+            'courier_name',
+            'courier_phone',
+            'driver_name',
+            'vehicle_info',
+            'status',
+            'shipping_method_code',
+            'destination_city',
+            'origin_lat',
+            'origin_lng',
+            'dest_lat',
+            'dest_lng',
+            'current_lat',
+            'current_lng',
+            'heading',
+            'speed',
+            'estimated_delivery_at',
+            'dispatched_at',
+            'delivered_at',
+            'timeline',
+            'created_at',
+            'updated_at',
+        ]
+
+
+class RiderLocationUpdateSerializer(serializers.Serializer):
+    latitude = serializers.FloatField(min_value=-90.0, max_value=90.0)
+    longitude = serializers.FloatField(min_value=-180.0, max_value=180.0)
+    heading = serializers.FloatField(required=False, allow_null=True, min_value=0.0, max_value=360.0)
+    speed = serializers.FloatField(required=False, allow_null=True, min_value=0.0, max_value=300.0)
 
 class AdminOrderListSerializer(serializers.ModelSerializer):
     items_count = serializers.IntegerField(source='items.count', read_only=True)
