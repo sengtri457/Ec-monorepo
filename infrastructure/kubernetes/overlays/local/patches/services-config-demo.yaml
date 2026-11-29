@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: services-config
+  namespace: ecommerce-microservices
+data:
+  ALLOW_DEMO_PAYMENT_VERIFICATION: "true"

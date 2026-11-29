@@ -34,7 +34,7 @@ services:
     restart: unless-stopped
     command: >
       sh -c "python manage.py migrate --noinput &&
-             python manage.py runserver 0.0.0.0:8000"
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 2 --timeout 60 --reload"
     environment:
       - DJANGO_DEBUG=${DJANGO_DEBUG:-True}
       - DJANGO_SECRET_KEY=${USER_SERVICE_SECRET_KEY:-user-service-docker-secret-key-12345}
@@ -46,12 +46,19 @@ services:
       - DB_HOST=postgres
       - DB_PORT=5432
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-shared-jwt-secret-key-change-in-production}
+      - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY:-ec-internal-shared-secret-key-2026}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
     volumes:
       - ../../backend/services/user-service:/app
     ports:
       - "8001:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=5)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -69,7 +76,7 @@ services:
     restart: unless-stopped
     command: >
       sh -c "python manage.py migrate --noinput &&
-             python manage.py runserver 0.0.0.0:8000"
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 2 --timeout 60 --reload"
     environment:
       - DJANGO_DEBUG=${DJANGO_DEBUG:-True}
       - DJANGO_SECRET_KEY=${PRODUCT_SERVICE_SECRET_KEY:-product-service-docker-secret-key-12345}
@@ -86,6 +93,12 @@ services:
       - ../../backend/services/product-service:/app
     ports:
       - "8002:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=5)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -103,7 +116,7 @@ services:
     restart: unless-stopped
     command: >
       sh -c "python manage.py migrate --noinput &&
-             python manage.py runserver 0.0.0.0:8000"
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 2 --timeout 60 --reload"
     environment:
       - DJANGO_DEBUG=${DJANGO_DEBUG:-True}
       - DJANGO_SECRET_KEY=${ORDER_SERVICE_SECRET_KEY:-order-service-docker-secret-key-12345}
@@ -124,11 +137,17 @@ services:
       - ../../backend/services/order-service:/app
     ports:
       - "8003:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=5)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
       product-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ecommerce-network
 
@@ -143,7 +162,7 @@ services:
     restart: unless-stopped
     command: >
       sh -c "python manage.py migrate --noinput &&
-             python manage.py runserver 0.0.0.0:8000"
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 2 --timeout 60"
     environment:
       - DJANGO_DEBUG=${DJANGO_DEBUG:-True}
       - DJANGO_SECRET_KEY=${PAYMENT_SERVICE_SECRET_KEY:-payment-service-docker-secret-key-12345}
@@ -155,20 +174,28 @@ services:
       - DB_HOST=postgres
       - DB_PORT=5432
       - ORDER_SERVICE_URL=http://order-service:8000
+      - ALLOW_DEMO_PAYMENT_VERIFICATION=${ALLOW_DEMO_PAYMENT_VERIFICATION:-true}
       - BAKONG_ACCOUNT_ID=${BAKONG_ACCOUNT_ID:-clothes@abaa}
       - BAKONG_MERCHANT_NAME=${BAKONG_MERCHANT_NAME:-Clothes Apparel Co}
       - BAKONG_MERCHANT_CITY=${BAKONG_MERCHANT_CITY:-Phnom Penh}
       - BAKONG_PHONE_NUMBER=${BAKONG_PHONE_NUMBER:-}
       - BAKONG_API_URL=${BAKONG_API_URL:-https://api-bakong.nbc.gov.kh/v1/}
       - BAKONG_API_TOKEN=${BAKONG_API_TOKEN:-}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-shared-jwt-secret-key-change-in-production}
       - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY:-ec-internal-shared-secret-key-2026}
     ports:
       - "8004:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=5)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
       order-service:
-        condition: service_started
+        condition: service_healthy
     networks:
       - ecommerce-network
 
@@ -183,7 +210,7 @@ services:
     restart: unless-stopped
     command: >
       sh -c "python manage.py migrate --noinput &&
-             python manage.py runserver 0.0.0.0:8000"
+             gunicorn config.wsgi:application --bind 0.0.0.0:8000 --workers 2 --threads 2 --timeout 60"
     environment:
       - DJANGO_DEBUG=${DJANGO_DEBUG:-True}
       - DJANGO_SECRET_KEY=${NOTIFICATION_SERVICE_SECRET_KEY:-notification-service-docker-secret-key-12345}
@@ -200,9 +227,16 @@ services:
       - SMTP_PORT=${SMTP_PORT:-587}
       - SMTP_USER=${SMTP_USER:-}
       - SMTP_PASSWORD=${SMTP_PASSWORD:-}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-shared-jwt-secret-key-change-in-production}
       - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY:-ec-internal-shared-secret-key-2026}
     ports:
       - "8005:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/', timeout=5)\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
       postgres:
         condition: service_healthy
@@ -220,12 +254,23 @@ services:
       - "${GATEWAY_PORT:-80}:80"
     volumes:
       - ../../backend/api-gateway/nginx.conf:/etc/nginx/nginx.conf:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/health/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     depends_on:
-      - user-service
-      - product-service
-      - order-service
-      - payment-service
-      - notification-service
+      user-service:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      notification-service:
+        condition: service_healthy
     networks:
       - ecommerce-network
 
@@ -233,10 +278,16 @@ services:
   # Web Frontend (Next.js Customer Storefront :3000)
   # ----------------------------------------------------
   web:
-    image: ec-web:latest
+    image: ec-web-compose:latest
     build:
       context: ../..
       dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:80/api/v1}
+        NEXT_PUBLIC_STORE_URL: ${NEXT_PUBLIC_STORE_URL:-http://localhost:3000}
+        NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
+        BAKONG_ACCOUNT_ID: ${BAKONG_ACCOUNT_ID:-clothes@abaa}
+        BAKONG_MERCHANT_NAME: ${BAKONG_MERCHANT_NAME:-Clothes Apparel Co}
     container_name: ec-web
     profiles: ["all", "frontend"]
     restart: unless-stopped
@@ -246,10 +297,18 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - HOSTNAME=0.0.0.0
+      - INTERNAL_API_URL=http://gateway/api/v1
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:80/api/v1}
       - NEXT_PUBLIC_STORE_URL=${NEXT_PUBLIC_STORE_URL:-http://localhost:3000}
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
-      - gateway
+      gateway:
+        condition: service_healthy
     networks:
       - ecommerce-network
 
@@ -257,10 +316,13 @@ services:
   # Admin Frontend (Next.js Fleet Dispatch & Admin :3001)
   # ----------------------------------------------------
   admin:
-    image: ec-admin:latest
+    image: ec-admin-compose:latest
     build:
       context: ../..
       dockerfile: apps/admin/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:80/api/v1}
+        NEXT_PUBLIC_STORE_URL: ${NEXT_PUBLIC_STORE_URL:-http://localhost:3000}
     container_name: ec-admin
     profiles: ["all", "frontend"]
     restart: unless-stopped
@@ -270,10 +332,18 @@ services:
       - NODE_ENV=production
       - PORT=3001
       - HOSTNAME=0.0.0.0
+      - INTERNAL_API_URL=http://gateway/api/v1
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:80/api/v1}
       - NEXT_PUBLIC_STORE_URL=${NEXT_PUBLIC_STORE_URL:-http://localhost:3000}
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3001/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
     depends_on:
-      - gateway
+      gateway:
+        condition: service_healthy
     networks:
       - ecommerce-network
 
