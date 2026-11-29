@@ -1,8 +1,8 @@
+from unittest.mock import Mock, patch
 import pytest
-from django.urls import reverse
 from rest_framework import status
 from rest_framework.test import APIClient
-from apps.accounts.models import User, CustomerAddress
+from apps.accounts.models import User
 from apps.accounts.authentication import generate_tokens_for_user
 
 @pytest.fixture
@@ -145,3 +145,64 @@ class TestUserService:
         defaults = [addr for addr in results if addr['is_default']]
         assert len(defaults) == 1
         assert defaults[0]['full_name'] == "Sokha Office"
+
+    def test_google_auth_rejects_raw_email_without_token(self, api_client, create_user):
+        create_user(email="victim@example.com", username="victim")
+        response = api_client.post(
+            '/api/v1/auth/google/',
+            {"email": "victim@example.com", "name": "Attacker"},
+            format='json',
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_google_auth_rejects_mismatched_aud_id_token(self, api_client, monkeypatch):
+        monkeypatch.setenv("GOOGLE_CLIENT_ID", "expected-client-id.apps.googleusercontent.com")
+        mock_resp = Mock(ok=True, status_code=200)
+        mock_resp.json.return_value = {
+            "email": "victim@example.com",
+            "name": "Victim",
+            "aud": "evil-client-id.apps.googleusercontent.com",
+            "email_verified": "true",
+        }
+        with patch("apps.accounts.views.requests.get", return_value=mock_resp):
+            response = api_client.post(
+                '/api/v1/auth/google/',
+                {"id_token": "fake-google-id-token"},
+                format='json',
+            )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_user_cannot_self_escalate_is_staff_via_me_patch(self, auth_client):
+        client, user = auth_client
+        response = client.patch(
+            '/api/v1/users/me/',
+            {"first_name": "Updated", "is_staff": True, "is_active": False},
+            format='json',
+        )
+        assert response.status_code == status.HTTP_200_OK
+        user.refresh_from_db()
+        assert user.first_name == "Updated"
+        assert user.is_staff is False
+        assert user.is_active is True
+
+    def test_user_detail_blocks_other_customer_idor(self, auth_client, create_user):
+        client, owner = auth_client
+        other_user = create_user(email="other@example.com", username="otheruser")
+
+        other_res = client.get(f'/api/v1/users/{other_user.id}/')
+        assert other_res.status_code == status.HTTP_403_FORBIDDEN
+
+        self_res = client.get(f'/api/v1/users/{owner.id}/')
+        assert self_res.status_code == status.HTTP_200_OK
+
+        staff_user = User.objects.create_user(
+            email="staff@example.com",
+            username="staffuser",
+            password="password123",
+            is_staff=True,
+        )
+        staff_tokens = generate_tokens_for_user(staff_user)
+        staff_client = APIClient()
+        staff_client.credentials(HTTP_AUTHORIZATION=f"Bearer {staff_tokens['access']}")
+        staff_res = staff_client.get(f'/api/v1/users/{other_user.id}/')
+        assert staff_res.status_code == status.HTTP_200_OK
