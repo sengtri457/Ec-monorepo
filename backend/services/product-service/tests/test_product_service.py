@@ -1,10 +1,12 @@
 from decimal import Decimal
+import datetime
 import pytest
 from django.db import IntegrityError
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from apps.catalog.models import Category, Product, ProductVariant, ProductImage
-from apps.inventory.models import StockMovement, StockReservation
+from apps.inventory.models import StockMovement, StockReservation, StockReservationItem
 
 @pytest.fixture
 def api_client():
@@ -184,3 +186,44 @@ class TestProductService:
         assert rel_res2.status_code == status.HTTP_200_OK
         v1.refresh_from_db()
         assert v1.stock == 10
+
+    def test_reservation_returns_authoritative_pricing_and_rejects_inactive_variant(self, internal_api_client, setup_catalog):
+        _, _, v1, v2 = setup_catalog
+        res = internal_api_client.post('/internal/inventory/reservations/', {
+            "order_id": "ORD-PRICE-CHECK",
+            "items": [{"variant_id": v1.id, "quantity": 1}]
+        }, format='json')
+        assert res.status_code == status.HTTP_201_CREATED
+        item = res.json()['items'][0]
+        assert item['unit_price'] == '19.99'
+        assert item['product_title'] == 'Essential Cotton T-Shirt'
+        assert item['size'] == 'M'
+        assert item['color'] == 'Black'
+
+        v2.is_active = False
+        v2.save(update_fields=['is_active'])
+        bad_res = internal_api_client.post('/internal/inventory/reservations/', {
+            "order_id": "ORD-INACTIVE-VAR",
+            "items": [{"variant_id": v2.id, "quantity": 1}]
+        }, format='json')
+        assert bad_res.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_confirm_expired_reservation_rejected(self, internal_api_client, setup_catalog):
+        _, _, v1, _ = setup_catalog
+        expired_res = StockReservation.objects.create(
+            order_id="ORD-ALREADY-EXPIRED",
+            status="EXPIRED",
+            expires_at=timezone.now() - datetime.timedelta(minutes=5),
+        )
+        StockReservationItem.objects.create(reservation=expired_res, variant=v1, quantity=1)
+        res = internal_api_client.post(f'/internal/inventory/reservations/{expired_res.id}/confirm/')
+        assert res.status_code == status.HTTP_400_BAD_REQUEST
+
+        stale_pending = StockReservation.objects.create(
+            order_id="ORD-STALE-PENDING",
+            status="PENDING",
+            expires_at=timezone.now() - datetime.timedelta(minutes=5),
+        )
+        StockReservationItem.objects.create(reservation=stale_pending, variant=v1, quantity=1)
+        res2 = internal_api_client.post(f'/internal/inventory/reservations/{stale_pending.id}/confirm/')
+        assert res2.status_code == status.HTTP_400_BAD_REQUEST

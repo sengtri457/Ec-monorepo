@@ -140,3 +140,7 @@ class TestAdminInventory:
         movement = StockMovement.objects.filter(variant=variant, movement_type="RETURN").latest('created_at')
         assert movement.quantity_change == 5
         assert movement.balance_after == 10
+
+    def test_admin_stock_movements_invalid_limit_returns_400(self, api_client):
+        res = api_client.get('/api/v1/inventory/admin/movements/?limit=abc')
+        assert res.status_code == status.HTTP_400_BAD_REQUEST
