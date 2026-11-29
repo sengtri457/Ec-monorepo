@@ -40,6 +40,6 @@
 | Task 38 | Fix order-service Server Pricing, COD Stock Confirm & Rider Security | Complete |
 | Task 39 | Fix payment-service Verification Auth, Order Sync & Callback Guard | Complete |
 | Task 40 | Fix notification-service Privacy Guard & Provider Dispatch Hooks | Complete |
-| Task 41 | Align Frontend Token Forwarding & E2E Verification Scripts | In Progress |
-| Task 42 | Harden Gateway, Dockerfiles, Compose Healthchecks & K8s Manifests | Pending |
+| Task 41 | Align Frontend Token Forwarding & E2E Verification Scripts | Complete |
+| Task 42 | Harden Gateway, Dockerfiles, Compose Healthchecks & K8s Manifests | In Progress |
 | Task 43 | Tighten ruff.toml & GitHub Actions DevSecOps Workflows | Pending |
