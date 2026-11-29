@@ -183,7 +183,7 @@ class GoogleAuthView(APIView):
                 )
 
             userinfo = userinfo_resp.json()
-            if userinfo.get('email_verified') is False:
+            if not userinfo.get('email_verified'):
                 return Response(
                     {"error": "Google account email is not verified."},
                     status=status.HTTP_400_BAD_REQUEST

@@ -115,7 +115,8 @@ def test_api():
         with urllib.request.urlopen(checkout_req) as resp:
             checkout_result = json.loads(resp.read().decode('utf-8'))
             order_data = checkout_result['order']
-            print(f"Order Created Successfully!")
+            guest_token = checkout_result.get('guest_access_token') or order_data.get('guest_access_token')
+            print("Order Created Successfully!")
             print(f"Order Number: {order_data.get('order_number')}")
             print(f"Order Total: ${order_data.get('total_usd')}")
             print(f"Stock Reservation ID: {order_data.get('stock_reservation_id')}")
@@ -123,6 +124,13 @@ def test_api():
 
             # Now initiate Payment for this order
             order_id = order_data['id']
+            pay_headers = {
+                'Content-Type': 'application/json',
+                'Authorization': f'Bearer {access_token}',
+            }
+            if guest_token:
+                pay_headers['X-Order-Token'] = guest_token
+
             pay_req = urllib.request.Request(
                 'http://localhost/api/v1/payments/',
                 data=json.dumps({
@@ -131,24 +139,24 @@ def test_api():
                     'amount_usd': str(order_data.get('total_usd')),
                     'payment_method': 'KHQR'
                 }).encode('utf-8'),
-                headers={'Content-Type': 'application/json'},
+                headers=pay_headers,
                 method='POST'
             )
             with urllib.request.urlopen(pay_req) as pay_resp:
                 payment_info = json.loads(pay_resp.read().decode('utf-8'))
                 payment_id = payment_info['id']
-                print(f"\n=== Payment Created ===")
+                print("\n=== Payment Created ===")
                 print(f"Payment ID: {payment_id}")
                 print(f"Status: {payment_info['status']}")
                 print(f"Bakong KHQR String: {payment_info.get('khqr_payload')[:45]}...")
                 print(f"MD5 Hash: {payment_info.get('khqr_md5')}")
 
             # Verify Payment
-            print(f"\n=== Verifying Payment via Gateway ===")
+            print("\n=== Verifying Payment via Gateway ===")
             verify_req = urllib.request.Request(
                 f'http://localhost/api/v1/payments/{payment_id}/verify/',
                 data=json.dumps({'status': 'SUCCESS'}).encode('utf-8'),
-                headers={'Content-Type': 'application/json'},
+                headers=pay_headers,
                 method='POST'
             )
             with urllib.request.urlopen(verify_req) as verify_resp:
@@ -157,7 +165,7 @@ def test_api():
                 print(f"New Payment Status: {verify_info['payment']['status']}")
 
             # Check Order Status in Order Service
-            print(f"\n=== Checking Final Order Status ===")
+            print("\n=== Checking Final Order Status ===")
             order_number = order_data['order_number']
             order_status_req = urllib.request.Request(
                 f'http://localhost/api/v1/orders/{order_number}/',
@@ -169,8 +177,11 @@ def test_api():
                 print(f"Final Payment Status: {final_order.get('payment_status')}")
 
             # Check Notification in Notification Service
-            print(f"\n=== Checking Notification Dispatch ===")
-            notif_req = urllib.request.Request(f'http://localhost/api/v1/notifications/?order_id={order_id}')
+            print("\n=== Checking Notification Dispatch ===")
+            notif_req = urllib.request.Request(
+                f'http://localhost/api/v1/notifications/?order_id={order_id}',
+                headers={'Authorization': f'Bearer {access_token}'}
+            )
             with urllib.request.urlopen(notif_req) as notif_resp:
                 notif_response = json.loads(notif_resp.read().decode('utf-8'))
                 notif_items = notif_response if isinstance(notif_response, list) else notif_response.get('results', [])

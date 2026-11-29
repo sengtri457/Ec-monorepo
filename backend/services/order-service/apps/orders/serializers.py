@@ -108,7 +108,6 @@ class DeliveryShipmentSerializer(serializers.ModelSerializer):
             'id',
             'order_number',
             'tracking_number',
-            'rider_token',
             'courier_name',
             'courier_phone',
             'driver_name',
@@ -135,6 +134,13 @@ class DeliveryShipmentSerializer(serializers.ModelSerializer):
             'created_at',
             'updated_at',
         ]
+
+
+class AdminDeliveryShipmentSerializer(DeliveryShipmentSerializer):
+    """Full shipment payload including privileged courier token for admin and internal callers."""
+
+    class Meta(DeliveryShipmentSerializer.Meta):
+        fields = DeliveryShipmentSerializer.Meta.fields + ['rider_token']
 
 
 class PublicDeliveryShipmentSerializer(serializers.ModelSerializer):
@@ -206,7 +212,7 @@ class OrderStatusHistorySerializer(serializers.ModelSerializer):
         fields = ['id', 'from_status', 'to_status', 'changed_by_user_id', 'notes', 'created_at']
 
 class AdminOrderDetailSerializer(OrderSerializer):
-    shipment = DeliveryShipmentSerializer(read_only=True)
+    shipment = AdminDeliveryShipmentSerializer(read_only=True)
     status_history = OrderStatusHistorySerializer(many=True, read_only=True)
 
     class Meta(OrderSerializer.Meta):

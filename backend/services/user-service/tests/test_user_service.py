@@ -206,3 +206,21 @@ class TestUserService:
         staff_client.credentials(HTTP_AUTHORIZATION=f"Bearer {staff_tokens['access']}")
         staff_res = staff_client.get(f'/api/v1/users/{other_user.id}/')
         assert staff_res.status_code == status.HTTP_200_OK
+
+    def test_google_auth_code_flow_requires_truthy_email_verified(self, api_client, monkeypatch):
+        monkeypatch.setenv("GOOGLE_CLIENT_ID", "expected-client-id.apps.googleusercontent.com")
+        monkeypatch.setenv("GOOGLE_CLIENT_SECRET", "expected-secret")
+        token_resp = Mock(ok=True, status_code=200)
+        token_resp.json.return_value = {"access_token": "google-access-tok"}
+        userinfo_resp = Mock(ok=True, status_code=200)
+        userinfo_resp.json.return_value = {"email": "unverified@example.com", "name": "No Flag"}
+        with (
+            patch("apps.accounts.views.requests.post", return_value=token_resp),
+            patch("apps.accounts.views.requests.get", return_value=userinfo_resp),
+        ):
+            response = api_client.post(
+                '/api/v1/auth/google/',
+                {"code": "auth-code-123"},
+                format='json',
+            )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST

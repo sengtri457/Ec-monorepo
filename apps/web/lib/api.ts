@@ -358,6 +358,7 @@ interface DjangoOrderResponse {
   total_usd: string;
   total_khr?: number;
   tracking_number?: string;
+  guest_access_token?: string;
   status: string;
   payment_status?: string;
   items?: Array<{
@@ -387,6 +388,7 @@ export async function fetchOrderDetail(
 
     const data = await apiClient<DjangoOrderResponse>(`/orders/${orderNumber}/`, {
       params: orderToken ? { token: orderToken } : undefined,
+      headers: orderToken ? { "X-Order-Token": orderToken } : undefined,
       cache: "no-store",
     });
 
@@ -394,9 +396,11 @@ export async function fetchOrderDetail(
       (data.payments?.[0]?.payment_method?.toLowerCase() as PaymentMethod) ||
       (data.payment_status === "UNPAID" ? "cod" : ("khqr" as PaymentMethod));
 
+    const paymentOrderToken = orderToken || data.guest_access_token;
     if (data.id) {
       try {
         const payRes = await apiClient<{ payment_method?: string }>(`/payments/order/${data.id}/`, {
+          headers: paymentOrderToken ? { "X-Order-Token": paymentOrderToken } : undefined,
           cache: "no-store",
         });
         if (payRes?.payment_method) {

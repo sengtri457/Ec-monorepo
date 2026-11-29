@@ -1,7 +1,9 @@
+import os
 import requests
 
 GATEWAY = "http://localhost/api/v1"
-INTERNAL_KEY = "ec-internal-shared-secret-key-2026"
+ORDER_DIRECT_URL = os.environ.get("ORDER_SERVICE_URL", "http://127.0.0.1:8003")
+INTERNAL_KEY = os.environ.get("INTERNAL_SERVICE_KEY", "ec-internal-shared-secret-key-2026")
 
 def run_test():
     print("=================================================================")
@@ -149,12 +151,35 @@ def run_test():
     )
     assert unauth_loc.status_code == 403, f"Expected 403 for unauthenticated rider GPS update, got {unauth_loc.status_code}"
 
-    delivery_detail = requests.get(
+    delivery_res = requests.get(
         f"{GATEWAY}/orders/{order_number}/delivery/",
         headers={"Authorization": f"Bearer {token}"},
         timeout=5,
-    ).json()
-    rider_token = delivery_detail["rider_token"]
+    )
+    assert delivery_res.status_code == 200, f"Customer delivery detail failed: {delivery_res.text}"
+    delivery_detail = delivery_res.json()
+    assert "rider_token" not in delivery_detail, "Customer delivery detail leaked rider_token!"
+
+    admin_login_res = requests.post(
+        f"{GATEWAY}/auth/admin/login/",
+        json={"email": "admin@clothes.ec", "password": "AdminPassword123!"},
+        timeout=5,
+    )
+    if admin_login_res.status_code == 200:
+        admin_token = admin_login_res.json()["tokens"]["access"]
+        admin_order_res = requests.get(
+            f"{GATEWAY}/orders/admin/{order_number}/",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            timeout=5,
+        )
+    else:
+        admin_order_res = requests.get(
+            f"{ORDER_DIRECT_URL}/api/v1/orders/admin/{order_number}/",
+            headers={"X-Internal-Service-Key": INTERNAL_KEY},
+            timeout=5,
+        )
+    assert admin_order_res.status_code == 200, f"Admin order detail failed: {admin_order_res.text}"
+    rider_token = admin_order_res.json()["shipment"]["rider_token"]
 
     loc_res = requests.patch(
         f"{GATEWAY}/orders/tracking/{tracking_number}/location/",

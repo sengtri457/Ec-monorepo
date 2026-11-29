@@ -74,3 +74,27 @@ class DeliveryAPITestCase(TestCase):
 
         unauth_res = self.client.patch(url, payload, format='json')
         self.assertEqual(unauth_res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_customer_delivery_omits_rider_token_while_admin_includes_it(self):
+        customer_res = self.client.get(
+            f"/api/v1/orders/{self.order.order_number}/delivery/",
+            HTTP_X_ORDER_TOKEN=self.order.guest_access_token,
+        )
+        self.assertEqual(customer_res.status_code, status.HTTP_200_OK)
+        self.assertNotIn("rider_token", customer_res.json())
+
+        admin_res = self.client.get(
+            f"/api/v1/orders/admin/{self.order.order_number}/",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        self.assertEqual(admin_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            admin_res.json()["shipment"]["rider_token"],
+            self.shipment.rider_token,
+        )
+
+        session_spoof_res = self.client.get(
+            f"/api/v1/orders/{self.order.order_number}/",
+            HTTP_X_SESSION_KEY=self.order.guest_access_token,
+        )
+        self.assertEqual(session_spoof_res.status_code, status.HTTP_404_NOT_FOUND)

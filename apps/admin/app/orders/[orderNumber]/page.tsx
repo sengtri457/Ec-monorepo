@@ -13,9 +13,13 @@ import {
   CreditCard,
   AlertCircle,
   ShieldAlert,
+  Copy,
+  Check,
+  ExternalLink,
 } from "lucide-react";
 import { AdminOrderDetail } from "@ec/types";
 import { fetchAdminOrderDetail, updateAdminOrderStatus } from "@/lib/api/ordersApi";
+import { getStoreUrl } from "@/lib/adminApiClient";
 
 export default function OrderDetailPage({
   params,
@@ -31,6 +35,7 @@ export default function OrderDetailPage({
   const [statusNote, setStatusNote] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  const [copiedRiderLink, setCopiedRiderLink] = useState(false);
 
   const loadDetail = useCallback(async () => {
     setIsLoading(true);
@@ -512,6 +517,50 @@ export default function OrderDetailPage({
                     {shipment.status}
                   </span>
                 </div>
+                {(() => {
+                  const trackingNum = shipment.tracking_number || shipment.trackingNumber;
+                  const riderTok = shipment.rider_token || shipment.riderToken;
+                  if (!trackingNum || !riderTok) return null;
+                  const riderUrl = `${getStoreUrl()}/rider/${encodeURIComponent(trackingNum)}?token=${encodeURIComponent(riderTok)}`;
+                  return (
+                    <div className="pt-2 border-t border-blue-200/70">
+                      <span className="text-blue-700 block text-[11px] font-semibold mb-1.5">
+                        Courier Live GPS Link
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            await navigator.clipboard?.writeText(riderUrl);
+                            setCopiedRiderLink(true);
+                            setTimeout(() => setCopiedRiderLink(false), 2000);
+                          }}
+                          className="inline-flex items-center gap-1 rounded border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-900 hover:bg-blue-100/60"
+                        >
+                          {copiedRiderLink ? (
+                            <>
+                              <Check className="h-3 w-3 text-emerald-600" />
+                              Copied
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3 w-3" />
+                              Copy Link
+                            </>
+                          )}
+                        </button>
+                        <a
+                          href={riderUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 rounded border border-blue-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-blue-900 hover:bg-blue-100/60"
+                        >
+                          Open <ExternalLink className="h-3 w-3" />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}

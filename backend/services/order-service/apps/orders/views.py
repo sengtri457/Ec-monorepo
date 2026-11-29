@@ -21,6 +21,7 @@ from apps.orders.serializers import (
     CheckoutInputSerializer,
     OrderStatusUpdateSerializer,
     DeliveryShipmentSerializer,
+    AdminDeliveryShipmentSerializer,
     PublicDeliveryShipmentSerializer,
     RiderLocationUpdateSerializer,
     AdminOrderListSerializer,
@@ -142,8 +143,7 @@ class OrderDetailView(generics.RetrieveAPIView):
         user_id = get_current_user_id(self.request)
         token = (
             self.request.headers.get('X-Order-Token') or
-            self.request.query_params.get('token') or
-            self.request.headers.get('X-Session-Key')
+            self.request.query_params.get('token')
         )
 
         # Authenticated users can retrieve their own orders (or orders matching token)
@@ -375,7 +375,7 @@ class InternalShipmentStatusUpdateView(APIView):
             occurred_at=now
         )
 
-        return Response(DeliveryShipmentSerializer(shipment).data, status=status.HTTP_200_OK)
+        return Response(AdminDeliveryShipmentSerializer(shipment).data, status=status.HTTP_200_OK)
 
 class AdminOrderListView(APIView):
     permission_classes = [IsAdminOrStaffUser]
