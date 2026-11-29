@@ -6,7 +6,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from apps.catalog.models import Category, Product, ProductVariant, ProductImage
-from apps.inventory.models import StockMovement, StockReservation, StockReservationItem
+from apps.inventory.models import StockReservation, StockReservationItem
 
 @pytest.fixture
 def api_client():
@@ -82,7 +82,7 @@ class TestProductService:
         assert data[0]['slug'] == "t-shirts"
 
     def test_product_list_and_detail(self, api_client, setup_catalog):
-        _, product, v1, _ = setup_catalog
+        _, product, _, _ = setup_catalog
         # List products
         response = api_client.get('/api/v1/catalog/products/')
         assert response.status_code == status.HTTP_200_OK

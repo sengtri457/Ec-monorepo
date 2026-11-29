@@ -108,7 +108,7 @@ class TestUserService:
         assert response.status_code in (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
 
     def test_customer_address_creation_and_listing(self, auth_client):
-        client, user = auth_client
+        client, _ = auth_client
         address_payload = {
             "full_name": "Sokha Mean",
             "phone": "+85512999888",

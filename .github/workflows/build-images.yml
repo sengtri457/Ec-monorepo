@@ -12,18 +12,41 @@ jobs:
     runs-on: ubuntu-latest
 
     strategy:
+      fail-fast: false
       matrix:
         service:
           - name: user-service
-            path: backend/services/user-service
+            context: backend/services/user-service
+            dockerfile: backend/services/user-service/Dockerfile
+            build_args: ""
           - name: product-service
-            path: backend/services/product-service
+            context: backend/services/product-service
+            dockerfile: backend/services/product-service/Dockerfile
+            build_args: ""
           - name: order-service
-            path: backend/services/order-service
+            context: backend/services/order-service
+            dockerfile: backend/services/order-service/Dockerfile
+            build_args: ""
           - name: payment-service
-            path: backend/services/payment-service
+            context: backend/services/payment-service
+            dockerfile: backend/services/payment-service/Dockerfile
+            build_args: ""
           - name: notification-service
-            path: backend/services/notification-service
+            context: backend/services/notification-service
+            dockerfile: backend/services/notification-service/Dockerfile
+            build_args: ""
+          - name: web
+            context: .
+            dockerfile: apps/web/Dockerfile
+            build_args: |
+              NEXT_PUBLIC_API_URL=http://localhost:80/api/v1
+              NEXT_PUBLIC_STORE_URL=http://localhost:3000
+          - name: admin
+            context: .
+            dockerfile: apps/admin/Dockerfile
+            build_args: |
+              NEXT_PUBLIC_API_URL=http://localhost:80/api/v1
+              NEXT_PUBLIC_STORE_URL=http://localhost:3000
 
     steps:
       - name: Checkout Code
@@ -35,6 +58,8 @@ jobs:
       - name: Build Docker image for ${{ matrix.service.name }}
         uses: docker/build-push-action@v5
         with:
-          context: ${{ matrix.service.path }}
+          context: ${{ matrix.service.context }}
+          file: ${{ matrix.service.dockerfile }}
+          build-args: ${{ matrix.service.build_args }}
           push: false
-          tags: ${{ matrix.service.name }}:latest
+          tags: ec-${{ matrix.service.name }}:latest

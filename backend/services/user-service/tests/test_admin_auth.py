@@ -33,7 +33,7 @@ class TestAdminAuth:
         assert customer_payload.get('is_superuser') is False
 
     def test_admin_login_success_for_staff(self, api_client):
-        admin = User.objects.create_user(
+        User.objects.create_user(
             email="staff@clothes.ec",
             username="staff_user",
             password="StaffPassword123!",

@@ -5,7 +5,7 @@ import pytest
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
-from apps.payments.models import Payment, PaymentTransaction
+from apps.payments.models import Payment
 
 @pytest.fixture
 def api_client():
@@ -268,7 +268,7 @@ class TestPaymentService:
         assert payment.status == "PENDING"
 
     def test_callback_requires_internal_service_key(self, api_client):
-        payment = Payment.objects.create(
+        Payment.objects.create(
             order_id=uuid.uuid4(),
             payment_method="KHQR",
             amount_usd=Decimal("15.00"),

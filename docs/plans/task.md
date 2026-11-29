@@ -42,4 +42,4 @@
 | Task 40 | Fix notification-service Privacy Guard & Provider Dispatch Hooks | Complete |
 | Task 41 | Align Frontend Token Forwarding & E2E Verification Scripts | Complete |
 | Task 42 | Harden Gateway, Dockerfiles, Compose Healthchecks & K8s Manifests | Complete |
-| Task 43 | Tighten ruff.toml & GitHub Actions DevSecOps Workflows | In Progress |
+| Task 43 | Tighten ruff.toml & GitHub Actions DevSecOps Workflows | Complete |

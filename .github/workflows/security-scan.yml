@@ -52,7 +52,7 @@ jobs:
           for req in backend/services/*/requirements.txt backend/ecommerce-django-backend/requirements.txt; do
             if [ -f "$req" ]; then
               echo "Auditing $req..."
-              pip-audit -r "$req" || true
+              pip-audit -r "$req"
             fi
           done
 
@@ -66,5 +66,4 @@ jobs:
       - name: Run Ruff Linter
         uses: astral-sh/ruff-action@v3
         with:
-          src: "backend"
           args: "check --config ruff.toml"

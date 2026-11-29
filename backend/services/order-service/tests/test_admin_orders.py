@@ -22,7 +22,7 @@ def shipping_method():
 @pytest.mark.django_db
 class TestAdminOrders:
     def test_admin_list_orders_and_filters(self, api_client, shipping_method):
-        o1 = Order.objects.create(
+        Order.objects.create(
             order_number="ORD-TEST-001",
             customer_name="Sophea Chan",
             customer_email="sophea@example.com",
@@ -37,7 +37,7 @@ class TestAdminOrders:
             status="PENDING",
             payment_status="PAID"
         )
-        o2 = Order.objects.create(
+        Order.objects.create(
             order_number="ORD-TEST-002",
             customer_name="Vireak Roth",
             customer_email="vireak@example.com",

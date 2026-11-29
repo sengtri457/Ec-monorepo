@@ -4,8 +4,7 @@ import pytest
 from django.test import override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
-from apps.orders.models import ShippingMethod, Order, OrderItem
-from apps.cart.models import Cart, CartItem
+from apps.orders.models import ShippingMethod, Order
 
 @pytest.fixture
 def api_client():
