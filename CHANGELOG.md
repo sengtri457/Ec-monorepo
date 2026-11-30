@@ -4,9 +4,16 @@ All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and groups entries generated from Conventional Commits.
 
-## [Unreleased] - 2026-11-29 (`feat/backend-devops-hardening`, `04b1224..9a7b09c`)
+## [Unreleased] - 2026-11-30 (`feat/backend-devops-hardening`, `04b1224..HEAD`)
 
-### Security
+### Security & Bug Fixes
+- **User Service (`GoogleAuthView` & `RefreshTokenSerializer`)**: Enforce `user.is_active` validation in `GoogleAuthView` (rejecting deactivated accounts with HTTP `403 FORBIDDEN`) and `RefreshTokenSerializer` (raising validation error), preventing suspended users from bypassing account deactivation via OAuth or token refresh.
+- **Order Service (`OrderDetailDeliveryView`)**: Replace loose token check with centralized `_is_order_authorized` helper. Require non-empty tokens and constant-time `hmac.compare_digest` to eliminate null token bypass vulnerabilities (`None != None`) and timing side-channels; permit staff and internal service keys to view delivery info.
+- **Order Service (`InternalOrderStatusUpdateView` & `AdminOrderStatusUpdateView`)**: Block status and payment transitions on `CANCELLED` orders (`HTTP 400 ORDER_ALREADY_CANCELLED`). Verify `ProductServiceClient.confirm_stock()` returns `True` before transitioning to `PAID` and creating shipments, preventing ghost shipments without reserved inventory.
+- **Payment Service (`PaymentCreateView` & `PaymentOrderByUUIDView`)**: Block initiating payments for orders in `CANCELLED`, `DELIVERED`, or `REFUNDED` statuses (`HTTP 400 INVALID_ORDER_STATUS`). Authorize callers with `_authorize_payment_order` before returning `404` in `PaymentOrderByUUIDView`, preventing unauthorized order payment existence enumeration.
+- **Notification Service (`_scoped_notification_queryset`)**: Safely handle tokens without a `user_id` claim by returning an empty queryset (`Notification.objects.none()`), preventing information disclosure of guest checkout notifications.
+
+### Security (Previous Baseline)
 - **Shared Django Settings & Internal Auth (`239c4ef`)**: Compute `is_test` before conditional `.env` loading (`override=False`), enforce `is_test` SQLite isolation across all 5 microservices, gate `CORS_ALLOW_ALL_ORIGINS` and DRF `BrowsableAPIRenderer` behind `DEBUG`, remove hardcoded `INTERNAL_SERVICE_KEY` / `JWT_SECRET_KEY` fallbacks, and enforce constant-time `hmac.compare_digest` checks in `IsInternalService` and `IsAdminOrStaffUser`.
 - **User Service (`e1eed13`, follow-up review fix)**: Require real Google `code` or `id_token` validation in `GoogleAuthView` with `aud` and truthy `email_verified` verification across both code and ID token flows, mark `is_staff`/`is_active` read-only on `UserDetailSerializer`, add `IsSelfOrAdmin` IDOR protection on `UserDetailView`, and hide raw database exception details from `/health/` when `not DEBUG`.
 - **Product Service (`dae2e58`)**: Introduce atomic row-locked `ReservationService` (`select_for_update()`), block confirming `RELEASED`/`EXPIRED` or past-`expires_at` reservations, reject inactive products/variants at reservation time, validate admin movement `limit`, and sanitize `/health/`.

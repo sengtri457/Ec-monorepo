@@ -46,7 +46,10 @@ def _scoped_notification_queryset(request):
         if user_id:
             qs = qs.filter(user_id=user_id)
     else:
-        qs = qs.filter(user_id=payload.get('user_id'))
+        token_user_id = payload.get('user_id')
+        if not token_user_id:
+            return Notification.objects.none()
+        qs = qs.filter(user_id=token_user_id)
 
     order_id = request.query_params.get('order_id')
     if order_id:

@@ -1,5 +1,6 @@
 from decimal import Decimal
 from unittest.mock import patch
+import uuid
 import pytest
 from django.test import override_settings
 from rest_framework import status
@@ -397,3 +398,61 @@ class TestOrderService:
         assert auth.json()['order_number'] == "CLO-20261129-SUM"
         assert Decimal(auth.json()['total_usd']) == Decimal("52.50")
         assert auth.json()['user_id'] == 77
+
+    def test_internal_status_update_rejects_cancelled_order(self, api_client, shipping_method):
+        order = Order.objects.create(
+            order_number="CLO-20261130-CANC",
+            user_id=88,
+            customer_name="Cancelled User",
+            customer_email="canc@example.com",
+            customer_phone="012345678",
+            city_province="Phnom Penh",
+            street_address="Street 1",
+            shipping_method=shipping_method,
+            subtotal=Decimal("50.00"),
+            shipping_cost=Decimal("2.50"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("52.50"),
+            status='CANCELLED',
+            payment_status='UNPAID',
+        )
+        res = api_client.patch(
+            f'/internal/orders/{order.id}/status/',
+            {"payment_status": "PAID", "status": "PROCESSING"},
+            format='json',
+            HTTP_X_INTERNAL_SERVICE_KEY='ec-internal-shared-secret-key-2026',
+        )
+        assert res.status_code == status.HTTP_400_BAD_REQUEST
+
+    @patch('apps.orders.client.ProductServiceClient.confirm_stock')
+    def test_internal_status_update_fails_when_stock_confirm_fails(self, mock_confirm, api_client, shipping_method):
+        mock_confirm.return_value = False
+        res_uuid = uuid.uuid4()
+        order = Order.objects.create(
+            order_number="CLO-20261130-FAILCONF",
+            user_id=99,
+            customer_name="Fail Confirm",
+            customer_email="failconf@example.com",
+            customer_phone="012345678",
+            city_province="Phnom Penh",
+            street_address="Street 1",
+            shipping_method=shipping_method,
+            stock_reservation_id=res_uuid,
+            subtotal=Decimal("50.00"),
+            shipping_cost=Decimal("2.50"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("52.50"),
+            status='PENDING',
+            payment_status='UNPAID',
+        )
+        res = api_client.patch(
+            f'/internal/orders/{order.id}/status/',
+            {"payment_status": "PAID"},
+            format='json',
+            HTTP_X_INTERNAL_SERVICE_KEY='ec-internal-shared-secret-key-2026',
+        )
+        assert res.status_code == status.HTTP_400_BAD_REQUEST
+        order.refresh_from_db()
+        assert order.payment_status == 'UNPAID'
+        assert not hasattr(order, 'shipment') or order.shipment is None
+
