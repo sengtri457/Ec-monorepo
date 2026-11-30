@@ -18,6 +18,7 @@ from apps.inventory.serializers import (
 
 from apps.core.permissions import IsInternalService
 from apps.core.admin_permissions import IsAdminOrStaffUser
+from apps.inventory.services import ReservationNotFoundError, ReservationService
 
 class VariantStockDetailView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -69,12 +70,20 @@ class CreateStockReservationView(APIView):
                 qty = item_spec['quantity']
 
                 try:
-                    variant = ProductVariant.objects.select_for_update().get(id=v_id)
+                    variant = ProductVariant.objects.select_related('product').select_for_update().get(id=v_id)
                 except ProductVariant.DoesNotExist:
                     raise ValidationError({
                         "error": {
                             "code": "VARIANT_NOT_FOUND",
                             "message": f"Variant ID {v_id} does not exist."
+                        }
+                    })
+
+                if not variant.is_active or not variant.product.is_active:
+                    raise ValidationError({
+                        "error": {
+                            "code": "VARIANT_INACTIVE",
+                            "message": f"Variant SKU '{variant.sku}' is not active for purchase."
                         }
                     })
 
@@ -114,116 +123,47 @@ class ReleaseStockReservationView(APIView):
     permission_classes = [IsInternalService]
 
     def post(self, request, reservation_id):
+        allow_restock = (
+            bool(request.data.get('allow_restock_confirmed', False))
+            or request.query_params.get('allow_restock_confirmed', '').lower() == 'true'
+        )
         try:
-            reservation = StockReservation.objects.get(id=reservation_id)
-        except StockReservation.DoesNotExist:
-            return Response({
-                "error": {"code": "RESERVATION_NOT_FOUND", "message": "Reservation not found."}
-            }, status=status.HTTP_404_NOT_FOUND)
-
-        if reservation.status == 'RELEASED':
-            # Idempotent response
-            return Response(StockReservationDetailSerializer(reservation).data, status=status.HTTP_200_OK)
-
-        allow_restock = request.data.get('allow_restock_confirmed', False) or request.query_params.get('allow_restock_confirmed', '').lower() == 'true'
-        if reservation.status == 'CONFIRMED' and not allow_restock:
-            return Response({
-                "error": {"code": "RESERVATION_ALREADY_CONFIRMED", "message": "Cannot release an already confirmed reservation."}
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        movement_type = 'RETURN' if reservation.status == 'CONFIRMED' else 'RELEASE'
-
-        with transaction.atomic():
-            for item in reservation.items.select_related('variant').all():
-                variant = ProductVariant.objects.select_for_update().get(id=item.variant_id)
-                variant.stock += item.quantity
-                variant.save(update_fields=['stock', 'updated_at'])
-
-                StockMovement.objects.create(
-                    variant=variant,
-                    quantity_change=item.quantity,
-                    movement_type=movement_type,
-                    reference_id=str(reservation.id),
-                    balance_after=variant.stock,
-                    notes=f"{movement_type.capitalize()} reservation {reservation.id}"
-                )
-
-            reservation.status = 'RELEASED'
-            reservation.save(update_fields=['status', 'updated_at'])
-
+            reservation = ReservationService.release_reservation(
+                reservation_id,
+                allow_restock_confirmed=allow_restock,
+            )
+        except ReservationNotFoundError:
+            return Response(
+                {"error": {"code": "RESERVATION_NOT_FOUND", "message": "Reservation not found."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         return Response(StockReservationDetailSerializer(reservation).data, status=status.HTTP_200_OK)
+
 
 class ReleaseExpiredReservationsView(APIView):
     permission_classes = [IsInternalService]
 
     def post(self, request):
-        now = timezone.now()
-        expired_reservations = StockReservation.objects.filter(
-            status='PENDING',
-            expires_at__lt=now
-        )
-        reaped_count = 0
-        reaped_ids = []
-
-        for reservation in expired_reservations:
-            with transaction.atomic():
-                for item in reservation.items.select_related('variant').all():
-                    variant = ProductVariant.objects.select_for_update().get(id=item.variant_id)
-                    variant.stock += item.quantity
-                    variant.save(update_fields=['stock', 'updated_at'])
-
-                    StockMovement.objects.create(
-                        variant=variant,
-                        quantity_change=item.quantity,
-                        movement_type='RELEASE',
-                        reference_id=str(reservation.id),
-                        balance_after=variant.stock,
-                        notes=f"Auto-released expired reservation {reservation.id}"
-                    )
-                reservation.status = 'EXPIRED'
-                reservation.save(update_fields=['status', 'updated_at'])
-                reaped_count += 1
-                reaped_ids.append(str(reservation.id))
-
+        reaped_ids = ReservationService.reap_expired_reservations()
+        reaped_count = len(reaped_ids)
         return Response({
             "reaped_count": reaped_count,
             "reservation_ids": reaped_ids,
             "message": f"Successfully reaped {reaped_count} expired stock reservations."
         }, status=status.HTTP_200_OK)
 
+
 class ConfirmStockReservationView(APIView):
     permission_classes = [IsInternalService]
 
     def post(self, request, reservation_id):
         try:
-            reservation = StockReservation.objects.get(id=reservation_id)
-        except StockReservation.DoesNotExist:
-            return Response({
-                "error": {"code": "RESERVATION_NOT_FOUND", "message": "Reservation not found."}
-            }, status=status.HTTP_404_NOT_FOUND)
-
-        if reservation.status == 'CONFIRMED':
-            return Response(StockReservationDetailSerializer(reservation).data, status=status.HTTP_200_OK)
-
-        if reservation.status == 'RELEASED':
-            return Response({
-                "error": {"code": "RESERVATION_ALREADY_RELEASED", "message": "Cannot confirm a released reservation."}
-            }, status=status.HTTP_400_BAD_REQUEST)
-
-        with transaction.atomic():
-            reservation.status = 'CONFIRMED'
-            reservation.save(update_fields=['status', 'updated_at'])
-
-            for item in reservation.items.select_related('variant').all():
-                StockMovement.objects.create(
-                    variant=item.variant,
-                    quantity_change=0,
-                    movement_type='PURCHASE',
-                    reference_id=str(reservation.id),
-                    balance_after=item.variant.stock,
-                    notes=f"Confirmed purchase for reservation {reservation.id}"
-                )
-
+            reservation = ReservationService.confirm_reservation(reservation_id)
+        except ReservationNotFoundError:
+            return Response(
+                {"error": {"code": "RESERVATION_NOT_FOUND", "message": "Reservation not found."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
         return Response(StockReservationDetailSerializer(reservation).data, status=status.HTTP_200_OK)
 
 class AdminInventoryListView(APIView):
@@ -327,7 +267,20 @@ class AdminStockMovementListView(APIView):
         if movement_type:
             qs = qs.filter(movement_type=movement_type)
 
-        limit = min(int(request.query_params.get('limit', 50)), 200)
+        raw_limit = request.query_params.get('limit', '50')
+        try:
+            limit = int(raw_limit)
+        except (TypeError, ValueError):
+            return Response(
+                {"error": {"code": "INVALID_PARAM", "message": "Parameter 'limit' must be a positive integer."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if limit < 1:
+            return Response(
+                {"error": {"code": "INVALID_PARAM", "message": "Parameter 'limit' must be at least 1."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        limit = min(limit, 200)
         serializer = StockMovementSerializer(qs[:limit], many=True)
         return Response({
             "count": qs.count(),

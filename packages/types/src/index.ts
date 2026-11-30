@@ -306,7 +306,7 @@ export type AdminOrderDetail = Order & {
   city_province?: string;
   statusHistory?: AdminOrderStatusHistory[];
   status_history?: AdminOrderStatusHistory[];
-  shipment?: DeliveryShipment;
+  shipment?: DeliveryShipment & { riderToken?: string; rider_token?: string };
   updatedAt?: string;
   updated_at?: string;
 };

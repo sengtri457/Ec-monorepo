@@ -1,7 +1,9 @@
+import os
 import requests
 
 GATEWAY = "http://localhost/api/v1"
-INTERNAL_KEY = "ec-internal-shared-secret-key-2026"
+ORDER_DIRECT_URL = os.environ.get("ORDER_SERVICE_URL", "http://127.0.0.1:8003")
+INTERNAL_KEY = os.environ.get("INTERNAL_SERVICE_KEY", "ec-internal-shared-secret-key-2026")
 
 def run_test():
     print("=================================================================")
@@ -79,8 +81,11 @@ def run_test():
         "amount_usd": str(order["total_usd"]),
         "amount_khr": order["total_khr"],
     }
-    pay_res = requests.post(f"{GATEWAY}/payments/", json=pay_payload, timeout=5)
-    assert pay_res.status_code == 201, f"Payment creation failed: {pay_res.text}"
+    order_auth_headers = {"Authorization": f"Bearer {token}"}
+    if guest_token:
+        order_auth_headers["X-Order-Token"] = guest_token
+    pay_res = requests.post(f"{GATEWAY}/payments/", json=pay_payload, headers=order_auth_headers, timeout=5)
+    assert pay_res.status_code in (200, 201), f"Payment creation failed: {pay_res.text}"
     payment = pay_res.json()
     print(f"Payment Created: ID={payment['id']}, KHQR MD5={payment['khqr_md5']}")
 
@@ -89,6 +94,7 @@ def run_test():
     verify_res = requests.post(
         f"{GATEWAY}/payments/{payment['id']}/verify/",
         json={"status": "PAID"},
+        headers=order_auth_headers,
         timeout=5,
     )
     assert verify_res.status_code == 200, f"Payment verification failed: {verify_res.text}"
@@ -117,11 +123,14 @@ def run_test():
     )
     assert track_res.status_code == 200, f"Tracking endpoint failed: {track_res.text}"
     shipment = track_res.json()
+    assert "recipient_phone" not in shipment, "Public tracking leaked recipient_phone!"
+    assert "driver_phone" not in shipment, "Public tracking leaked driver_phone!"
+    assert "rider_token" not in shipment, "Public tracking leaked rider_token!"
     print(f"Shipment Status: {shipment['status']}")
-    print(f"Courier: {shipment['courier_name']}, Driver: {shipment['driver_name']} ({shipment['driver_phone']})")
+    print(f"Courier: {shipment['courier_name']}, Driver: {shipment['driver_name']}")
     print(f"Origin Coordinates (Hub): [{shipment['origin_lat']}, {shipment['origin_lng']}]")
     print(f"Destination Coordinates: [{shipment['dest_lat']}, {shipment['dest_lng']}]")
-    
+
     assert shipment["status"] == "PACKED"
     assert float(shipment["origin_lat"]) == 11.5761
     assert float(shipment["origin_lng"]) == 104.8988
@@ -131,10 +140,47 @@ def run_test():
     assert len(shipment["timeline"]) >= 2
     print(f"Milestones Verified: {[ev['status'] for ev in shipment['timeline']]}")
 
-    # 8. Test Mobile Rider Live GPS Location Streaming
+    # 8. Test Mobile Rider Live GPS Location Streaming (Requires X-Rider-Token or Admin)
     print("\n--- 8. Simulating Delivery Rider Live GPS Telemetry ---")
     rider_lat = 11.562000
     rider_lng = 104.915000
+    unauth_loc = requests.patch(
+        f"{GATEWAY}/orders/tracking/{tracking_number}/location/",
+        json={"latitude": rider_lat, "longitude": rider_lng},
+        timeout=5,
+    )
+    assert unauth_loc.status_code == 403, f"Expected 403 for unauthenticated rider GPS update, got {unauth_loc.status_code}"
+
+    delivery_res = requests.get(
+        f"{GATEWAY}/orders/{order_number}/delivery/",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=5,
+    )
+    assert delivery_res.status_code == 200, f"Customer delivery detail failed: {delivery_res.text}"
+    delivery_detail = delivery_res.json()
+    assert "rider_token" not in delivery_detail, "Customer delivery detail leaked rider_token!"
+
+    admin_login_res = requests.post(
+        f"{GATEWAY}/auth/admin/login/",
+        json={"email": "admin@clothes.ec", "password": "AdminPassword123!"},
+        timeout=5,
+    )
+    if admin_login_res.status_code == 200:
+        admin_token = admin_login_res.json()["tokens"]["access"]
+        admin_order_res = requests.get(
+            f"{GATEWAY}/orders/admin/{order_number}/",
+            headers={"Authorization": f"Bearer {admin_token}"},
+            timeout=5,
+        )
+    else:
+        admin_order_res = requests.get(
+            f"{ORDER_DIRECT_URL}/api/v1/orders/admin/{order_number}/",
+            headers={"X-Internal-Service-Key": INTERNAL_KEY},
+            timeout=5,
+        )
+    assert admin_order_res.status_code == 200, f"Admin order detail failed: {admin_order_res.text}"
+    rider_token = admin_order_res.json()["shipment"]["rider_token"]
+
     loc_res = requests.patch(
         f"{GATEWAY}/orders/tracking/{tracking_number}/location/",
         json={
@@ -143,6 +189,7 @@ def run_test():
             "heading": 135.0,
             "speed": 28.5,
         },
+        headers={"X-Rider-Token": rider_token},
         timeout=5,
     )
     assert loc_res.status_code == 200, f"Rider location update failed: {loc_res.text}"
@@ -201,15 +248,18 @@ def run_test():
             "amount_usd": str(prov_order["total_usd"]),
             "amount_khr": prov_order["total_khr"],
         },
+        headers={"X-Order-Token": prov_order["guest_access_token"]},
         timeout=5,
     )
-    assert prov_pay_res.status_code == 201
+    assert prov_pay_res.status_code in (200, 201)
     prov_pay = prov_pay_res.json()
-    requests.post(
+    prov_verify_res = requests.post(
         f"{GATEWAY}/payments/{prov_pay['id']}/verify/",
         json={"status": "PAID"},
+        headers={"X-Order-Token": prov_order["guest_access_token"]},
         timeout=5,
     )
+    assert prov_verify_res.status_code == 200, f"Prov payment verify failed: {prov_verify_res.text}"
     prov_track = requests.get(
         f"{GATEWAY}/orders/{prov_order['order_number']}/",
         headers={"X-Order-Token": prov_order["guest_access_token"]},

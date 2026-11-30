@@ -1,5 +1,3 @@
-import hashlib
-import time
 from decimal import Decimal
 
 def crc16_ccitt(data: str) -> str:

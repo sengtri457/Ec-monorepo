@@ -39,20 +39,17 @@ cd backend/services/payment-service && pytest
 cd backend/services/notification-service && pytest
 ```
 
-## Kubernetes (Minikube) Deployment
+## Kubernetes (Kustomize / Minikube) Deployment
+
+From the project root:
 
 ```bash
-# 1. Apply namespace, configmaps, and secrets
-kubectl apply -f infrastructure/kubernetes/namespace.yaml
-kubectl apply -f infrastructure/kubernetes/configmaps/
-kubectl apply -f infrastructure/kubernetes/secrets/
+# 1. Build all microservice and frontend container images
+./scripts/k8s-build-images.sh   # or .\scripts\k8s-build-images.ps1
 
-# 2. Deploy Postgres, microservices, and gateway
-kubectl apply -f infrastructure/kubernetes/deployments/
-kubectl apply -f infrastructure/kubernetes/services/
-kubectl apply -f infrastructure/kubernetes/ingress/
+# 2. Deploy the hardened local Kustomize overlay (sets ALLOW_DEMO_PAYMENT_VERIFICATION=true)
+kubectl apply -k infrastructure/kubernetes/overlays/local
 
-# 3. Deploy Observability Stack (Prometheus + Grafana)
-kubectl apply -f infrastructure/monitoring/prometheus/
-kubectl apply -f infrastructure/monitoring/grafana/
+# Or run the automated build/deploy helper:
+./scripts/k8s-deploy.sh         # or .\scripts\k8s-deploy.ps1
 ```

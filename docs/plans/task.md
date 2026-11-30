@@ -34,3 +34,12 @@
 | Task 32 | Harden Kubernetes Health Probes & Resource Limits (Postgres & Microservices) | Complete |
 | Task 33 | Implement Dual-Profile Docker Compose Suite & Helper Scripts | Complete |
 | Task 34 | Verify Docker Compose & Kubernetes Cluster Stability End-to-End | Complete |
+| Task 35 | Harden Shared Django Settings, Test Guards & Internal/Admin Permissions | Complete |
+| Task 36 | Fix user-service Google OAuth, Mass Assignment, IDOR & Health Checks | Complete |
+| Task 37 | Fix product-service Reservation Locking, Expiry & Pricing Truth | Complete |
+| Task 38 | Fix order-service Server Pricing, COD Stock Confirm & Rider Security | Complete |
+| Task 39 | Fix payment-service Verification Auth, Order Sync & Callback Guard | Complete |
+| Task 40 | Fix notification-service Privacy Guard & Provider Dispatch Hooks | Complete |
+| Task 41 | Align Frontend Token Forwarding & E2E Verification Scripts | Complete |
+| Task 42 | Harden Gateway, Dockerfiles, Compose Healthchecks & K8s Manifests | Complete |
+| Task 43 | Tighten ruff.toml & GitHub Actions DevSecOps Workflows | Complete |

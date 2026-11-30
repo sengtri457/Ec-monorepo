@@ -1,6 +1,8 @@
 """
 Product Service URL Configuration
 """
+import logging
+from django.conf import settings
 from django.contrib import admin
 from django.urls import path, include
 from rest_framework.views import APIView
@@ -8,6 +10,9 @@ from rest_framework.response import Response
 from rest_framework import status, permissions
 from django.db import connection
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
+
 
 class HealthCheckView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -17,8 +22,9 @@ class HealthCheckView(APIView):
         try:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT 1")
-        except Exception as e:
-            db_status = f"unhealthy: {str(e)}"
+        except Exception as exc:
+            logger.exception("Product service health check database error")
+            db_status = f"unhealthy: {exc}" if settings.DEBUG else "unhealthy"
 
         return Response({
             "service": "product-service",

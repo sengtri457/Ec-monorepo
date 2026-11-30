@@ -1,6 +1,5 @@
 from django.db.models import Q
 from rest_framework import viewsets, generics
-from rest_framework.response import Response
 from apps.catalog.models import Category, Product
 from apps.catalog.serializers import (
     CategorySerializer,

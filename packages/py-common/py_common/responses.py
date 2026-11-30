@@ -1,6 +1,6 @@
 from rest_framework.response import Response
 from rest_framework import status
-from typing import Any, Optional, Dict
+from typing import Any, Dict
 
 def api_success(data: Any = None, message: str = "Success", status_code: int = status.HTTP_200_OK) -> Response:
     payload: Dict[str, Any] = {

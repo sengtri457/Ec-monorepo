@@ -2,7 +2,6 @@ import pytest
 from decimal import Decimal
 import datetime
 from django.utils import timezone
-from django.core.management import call_command
 from rest_framework import status
 from rest_framework.test import APIClient
 from apps.catalog.models import Category, Product, ProductVariant
@@ -20,8 +19,8 @@ class TestAdminInventory:
     def test_admin_inventory_list_and_filters(self, api_client):
         cat = Category.objects.create(name="Tops", slug="tops")
         p = Product.objects.create(title="Tee", slug="tee", description="Tee", category=cat, base_price=Decimal("20.00"))
-        v1 = ProductVariant.objects.create(product=p, sku="TEE-WHT-S", size="S", stock=5)
-        v2 = ProductVariant.objects.create(product=p, sku="TEE-BLK-M", size="M", stock=25)
+        ProductVariant.objects.create(product=p, sku="TEE-WHT-S", size="S", stock=5)
+        ProductVariant.objects.create(product=p, sku="TEE-BLK-M", size="M", stock=25)
 
         # 1. List all
         res = api_client.get('/api/v1/inventory/admin/')
@@ -140,3 +139,7 @@ class TestAdminInventory:
         movement = StockMovement.objects.filter(variant=variant, movement_type="RETURN").latest('created_at')
         assert movement.quantity_change == 5
         assert movement.balance_after == 10
+
+    def test_admin_stock_movements_invalid_limit_returns_400(self, api_client):
+        res = api_client.get('/api/v1/inventory/admin/movements/?limit=abc')
+        assert res.status_code == status.HTTP_400_BAD_REQUEST

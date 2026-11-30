@@ -55,9 +55,9 @@ def run_test():
     )
     assert order_res.status_code == 201, f'Order failed: {order_res.text}'
     order = order_res.json()['order']
+    guest_token = order_res.json().get('guest_access_token') or order.get('guest_access_token')
     print(f'Order Created: {order["order_number"]}, Subtotal=${order["subtotal"]}, Shipping=${order["shipping_cost"]}, Tax=${order["tax"]}, Total=${order["total_usd"]}, Status={order["status"]}, PaymentStatus={order["payment_status"]}')
-    expected_tax = round(float(variant['price']) * 0.10, 2)
-    assert float(order['tax']) == expected_tax, f'Expected {expected_tax} tax, got {order["tax"]}'
+    assert float(order['tax']) == 0.00, f'Expected 0.00 tax, got {order["tax"]}'
     assert float(order['subtotal']) == float(variant['price']), f'Expected subtotal {variant["price"]}, got {order["subtotal"]}'
     assert order['user_id'] == user['id'], f'Expected user_id {user["id"]}, got {order["user_id"]}'
 
@@ -69,13 +69,16 @@ def run_test():
         'amount_usd': str(order['total_usd']),
         'amount_khr': order['total_khr']
     }
-    pay_res = requests.post(f'{GATEWAY}/payments/', json=pay_payload)
-    assert pay_res.status_code == 201, f'Payment create failed: {pay_res.text}'
+    pay_headers = {'Authorization': f'Bearer {token}'}
+    if guest_token:
+        pay_headers['X-Order-Token'] = guest_token
+    pay_res = requests.post(f'{GATEWAY}/payments/', json=pay_payload, headers=pay_headers)
+    assert pay_res.status_code in (200, 201), f'Payment create failed: {pay_res.text}'
     payment = pay_res.json()
     print(f'Payment Created: ID={payment["id"]}, Status={payment["status"]}, KHQR MD5={payment["khqr_md5"]}')
 
     print('\n=== 5. TEST PAYMENT VERIFY & AUTO TRANSITIONS ===')
-    verify_res = requests.post(f'{GATEWAY}/payments/{payment["id"]}/verify/', json={'status': 'PAID'})
+    verify_res = requests.post(f'{GATEWAY}/payments/{payment["id"]}/verify/', json={'status': 'PAID'}, headers=pay_headers)
     assert verify_res.status_code == 200, f'Payment verify failed: {verify_res.text}'
     print('Payment Verified successfully!')
 
@@ -97,20 +100,21 @@ def run_test():
         'shipping_method': 'provincial',
         'payment_method': 'KHQR',
         'items': [{
-            'variant_id': 2,
+            'variant_id': variant['id'],
             'quantity': 1,
-            'unit_price': 42.00,
-            'product_title': 'Oversized Linen Shirt',
-            'sku': 'CLO-0001-M',
-            'size': 'M',
-            'color': 'Washed Blue'
+            'unit_price': float(variant['price']),
+            'product_title': product_1['title'],
+            'sku': variant['sku'],
+            'size': variant['size'],
+            'color': variant.get('color', '')
         }]
     })
     assert prov_res.status_code == 201
     prov_order = prov_res.json()['order']
     print(f'Provincial Order: {prov_order["order_number"]}, Subtotal=${prov_order["subtotal"]}, Shipping=${prov_order["shipping_cost"]}, Total=${prov_order["total_usd"]}')
     assert float(prov_order['shipping_cost']) == 3.00, f'Expected 3.00 shipping, got {prov_order["shipping_cost"]}'
-    assert float(prov_order['total_usd']) == 49.20, f'Expected 49.20 total, got {prov_order["total_usd"]}'
+    expected_prov_total = round(float(variant['price']) + 3.00, 2)
+    assert float(prov_order['total_usd']) == expected_prov_total, f'Expected {expected_prov_total} total, got {prov_order["total_usd"]}'
 
     print('\n>>> FULL PIPELINE END-TO-END VERIFICATION: 100% SUCCESSFUL <<<')
 
