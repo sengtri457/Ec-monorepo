@@ -68,12 +68,21 @@ export default function RiderTrackingPage({ params }: RiderTrackingProps) {
     const pos = positionRef.current;
     if (!pos) return;
 
-    const ok = await updateRiderLocation(trackingNumber, {
-      latitude: pos.latitude,
-      longitude: pos.longitude,
-      heading: pos.heading,
-      speed: pos.speed,
-    });
+    const riderToken =
+      typeof window !== "undefined"
+        ? new URLSearchParams(window.location.search).get("token") || undefined
+        : undefined;
+
+    const ok = await updateRiderLocation(
+      trackingNumber,
+      {
+        latitude: pos.latitude,
+        longitude: pos.longitude,
+        heading: pos.heading,
+        speed: pos.speed,
+      },
+      riderToken
+    );
 
     if (ok) {
       setUpdateCount((c) => c + 1);

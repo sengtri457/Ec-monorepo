@@ -1,5 +1,7 @@
+import logging
 import os
 import requests
+from django.conf import settings
 from rest_framework import generics, status, permissions
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -16,6 +18,19 @@ from apps.accounts.serializers import (
 )
 from apps.accounts.authentication import generate_tokens_for_user
 
+logger = logging.getLogger(__name__)
+
+
+class IsSelfOrAdmin(permissions.BasePermission):
+    """Allow profile access only to the owner of the user record or staff/superusers."""
+
+    def has_object_permission(self, request, view, obj):
+        user = getattr(request, 'user', None)
+        if not user or not getattr(user, 'is_authenticated', False):
+            return False
+        return bool(user.is_staff or user.is_superuser or obj.id == user.id)
+
+
 class HealthCheckView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -24,8 +39,9 @@ class HealthCheckView(APIView):
         try:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT 1")
-        except Exception as e:
-            db_status = f"unhealthy: {str(e)}"
+        except Exception as exc:
+            logger.exception("User service health check database error")
+            db_status = f"unhealthy: {exc}" if settings.DEBUG else "unhealthy"
 
         return Response({
             "service": "user-service",
@@ -98,10 +114,9 @@ class GoogleAuthView(APIView):
         code = serializer.validated_data.get('code')
         redirect_uri = serializer.validated_data.get('redirect_uri') or 'http://localhost:3000/auth/callback/google'
         id_token_str = serializer.validated_data.get('id_token')
-        email = (serializer.validated_data.get('email') or '').strip().lower()
-        name = (serializer.validated_data.get('name') or '').strip()
+        email = ''
+        name = ''
 
-        from django.conf import settings
         client_id = (os.environ.get('GOOGLE_CLIENT_ID') or getattr(settings, 'GOOGLE_CLIENT_ID', '')).strip()
         client_secret = (os.environ.get('GOOGLE_CLIENT_SECRET') or getattr(settings, 'GOOGLE_CLIENT_SECRET', '')).strip()
 
@@ -125,19 +140,17 @@ class GoogleAuthView(APIView):
                     },
                     timeout=10
                 )
-            except Exception as e:
-                print(f"[GoogleAuthView] Connection error to Google OAuth: {e}")
+            except requests.RequestException as exc:
+                logger.warning("Connection error to Google OAuth token endpoint: %s", exc)
                 return Response(
-                    {"error": f"Failed to contact Google OAuth servers: {str(e)}"},
+                    {"error": "Failed to contact Google OAuth servers."},
                     status=status.HTTP_502_BAD_GATEWAY
                 )
 
             if not token_resp.ok:
-                err_data = token_resp.json() if "application/json" in token_resp.headers.get("Content-Type", "") else token_resp.text
-                err_desc = err_data.get("error_description") or err_data.get("error") if isinstance(err_data, dict) else str(err_data)
-                print(f"[GoogleAuthView] Google token exchange rejected ({token_resp.status_code}): {err_data}")
+                logger.warning("Google token exchange rejected (%s)", token_resp.status_code)
                 return Response(
-                    {"error": f"Google authorization failed: {err_desc}"},
+                    {"error": "Google authorization failed."},
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
@@ -155,44 +168,67 @@ class GoogleAuthView(APIView):
                     headers={'Authorization': f'Bearer {access_token}'},
                     timeout=10
                 )
-            except Exception as e:
-                print(f"[GoogleAuthView] Connection error to Google UserInfo: {e}")
+            except requests.RequestException as exc:
+                logger.warning("Connection error to Google UserInfo endpoint: %s", exc)
                 return Response(
-                    {"error": f"Failed to fetch user profile from Google: {str(e)}"},
+                    {"error": "Failed to fetch user profile from Google."},
                     status=status.HTTP_502_BAD_GATEWAY
                 )
 
             if not userinfo_resp.ok:
-                print(f"[GoogleAuthView] Google userinfo rejected ({userinfo_resp.status_code}): {userinfo_resp.text}")
+                logger.warning("Google userinfo rejected (%s)", userinfo_resp.status_code)
                 return Response(
                     {"error": "Failed to fetch user profile from Google."},
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
             userinfo = userinfo_resp.json()
+            if not userinfo.get('email_verified'):
+                return Response(
+                    {"error": "Google account email is not verified."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
             email = (userinfo.get('email') or '').strip().lower()
             name = (userinfo.get('name') or f"{userinfo.get('given_name', '')} {userinfo.get('family_name', '')}").strip()
 
         elif id_token_str:
+            if not client_id:
+                return Response(
+                    {"error": "Google OAuth client ID is not configured on the server."},
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR
+                )
             try:
                 verify_resp = requests.get(
-                    f'https://oauth2.googleapis.com/tokeninfo?id_token={id_token_str}',
+                    'https://oauth2.googleapis.com/tokeninfo',
+                    params={'id_token': id_token_str},
                     timeout=10
                 )
-                if verify_resp.ok:
-                    info = verify_resp.json()
-                    email = (info.get('email') or '').strip().lower()
-                    name = (info.get('name') or '').strip()
-                else:
-                    return Response(
-                        {"error": "Invalid Google ID token."},
-                        status=status.HTTP_400_BAD_REQUEST
-                    )
-            except Exception as e:
+            except requests.RequestException as exc:
+                logger.warning("Connection error verifying Google ID token: %s", exc)
                 return Response(
-                    {"error": f"Failed to verify Google ID token: {str(e)}"},
+                    {"error": "Failed to verify Google ID token."},
                     status=status.HTTP_502_BAD_GATEWAY
                 )
+
+            if not verify_resp.ok:
+                return Response(
+                    {"error": "Invalid Google ID token."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+            info = verify_resp.json()
+            if info.get('aud') != client_id:
+                return Response(
+                    {"error": "Google ID token audience mismatch."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            if str(info.get('email_verified', '')).lower() != 'true':
+                return Response(
+                    {"error": "Google account email is not verified."},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+            email = (info.get('email') or '').strip().lower()
+            name = (info.get('name') or '').strip()
 
         if not email:
             return Response(
@@ -263,7 +299,7 @@ class CurrentUserView(generics.RetrieveUpdateAPIView):
         return self.request.user
 
 class UserDetailView(generics.RetrieveAPIView):
-    permission_classes = [permissions.IsAuthenticated]
+    permission_classes = [permissions.IsAuthenticated, IsSelfOrAdmin]
     queryset = User.objects.all()
     serializer_class = UserDetailSerializer
     lookup_field = 'id'

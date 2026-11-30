@@ -11,6 +11,7 @@ interface KhqrModalProps {
   onSuccess: (orderNumber: string) => void;
   paymentId: string;
   orderNumber: string;
+  orderToken?: string;
   khqrPayload: string;
   amountUsd: number;
   amountKhr: number;
@@ -22,6 +23,7 @@ export default function KhqrModal({
   onSuccess,
   paymentId,
   orderNumber,
+  orderToken,
   khqrPayload,
   amountUsd,
   amountKhr,
@@ -34,7 +36,7 @@ export default function KhqrModal({
     if (!paymentId || isSimulating) return;
     setIsSimulating(true);
     try {
-      await verifyPayment(paymentId);
+      await verifyPayment(paymentId, orderToken);
       setIsPaid(true);
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       setTimeout(() => {
@@ -93,7 +95,7 @@ export default function KhqrModal({
 
     const poll = async () => {
       try {
-        const result = await checkPaymentStatus(paymentId);
+        const result = await checkPaymentStatus(paymentId, orderToken);
         if (result.status === "COMPLETED") {
           setIsPaid(true);
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -112,7 +114,7 @@ export default function KhqrModal({
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     };
-  }, [isOpen, paymentId, isPaid, orderNumber, onSuccess]);
+  }, [isOpen, paymentId, isPaid, orderNumber, orderToken, onSuccess]);
 
   if (!isOpen) return null;
 

@@ -1,7 +1,6 @@
 from rest_framework import serializers
-from django.contrib.auth import authenticate
 from apps.accounts.models import User, CustomerAddress
-from apps.accounts.authentication import generate_tokens_for_user, decode_token
+from apps.accounts.authentication import decode_token
 
 class UserRegistrationSerializer(serializers.ModelSerializer):
     password = serializers.CharField(write_only=True, min_length=6)
@@ -54,12 +53,10 @@ class GoogleAuthSerializer(serializers.Serializer):
     code = serializers.CharField(required=False, allow_blank=True)
     redirect_uri = serializers.CharField(required=False, allow_blank=True)
     id_token = serializers.CharField(required=False, allow_blank=True)
-    email = serializers.EmailField(required=False, allow_blank=True)
-    name = serializers.CharField(required=False, allow_blank=True)
 
     def validate(self, attrs):
-        if not attrs.get('code') and not attrs.get('email') and not attrs.get('id_token'):
-            raise serializers.ValidationError("Either 'code', 'id_token', or 'email' must be provided.")
+        if not attrs.get('code') and not attrs.get('id_token'):
+            raise serializers.ValidationError("Either 'code' or 'id_token' must be provided.")
         return attrs
 
 class CustomerAddressSerializer(serializers.ModelSerializer):
@@ -90,4 +87,4 @@ class UserDetailSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
         fields = ['id', 'email', 'username', 'first_name', 'last_name', 'phone', 'telegram', 'addresses', 'is_staff', 'is_active', 'date_joined']
-        read_only_fields = ['id', 'email', 'date_joined']
+        read_only_fields = ['id', 'email', 'is_staff', 'is_active', 'date_joined']

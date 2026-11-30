@@ -1,6 +1,7 @@
 import secrets
 from datetime import timedelta
 from decimal import Decimal
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from apps.orders.models import Order, DeliveryShipment, DeliveryTimelineEvent
 
@@ -75,11 +76,10 @@ class FulfillmentService:
         return f"KH-{date_str}-{random_suffix}"
 
     @classmethod
-    def create_shipment_for_order(cls, order: Order) -> DeliveryShipment:
-        try:
-            return order.shipment
-        except DeliveryShipment.DoesNotExist:
-            pass
+    def create_shipment_for_order(cls, order: Order, payment_method: str = "KHQR") -> DeliveryShipment:
+        existing = DeliveryShipment.objects.filter(order=order).first()
+        if existing:
+            return existing
 
         tracking_num = cls.generate_tracking_number(order)
         method_code = order.shipping_method.code if order.shipping_method else "phnom_penh_express"
@@ -118,39 +118,52 @@ class FulfillmentService:
         ]
         full_address = ", ".join([p for p in address_parts if p])
 
-        shipment = DeliveryShipment.objects.create(
-            order=order,
-            tracking_number=tracking_num,
-            courier_name=courier,
-            courier_phone=phone,
-            driver_name=driver,
-            driver_phone=driver_phone,
-            vehicle_info=vehicle,
-            status="PACKED",
-            shipping_method_code=method_code,
-            destination_city=order.city_province,
-            destination_address=full_address,
-            recipient_name=order.customer_name,
-            recipient_phone=order.customer_phone,
-            origin_lat=Decimal(str(origin_lat)),
-            origin_lng=Decimal(str(origin_lng)),
-            dest_lat=Decimal(str(dest_lat)),
-            dest_lng=Decimal(str(dest_lng)),
-            current_lat=Decimal(str(origin_lat)),
-            current_lng=Decimal(str(origin_lng)),
-            estimated_delivery_at=estimate,
-            dispatched_at=now
-        )
+        try:
+            with transaction.atomic():
+                shipment = DeliveryShipment.objects.create(
+                    order=order,
+                    tracking_number=tracking_num,
+                    rider_token=secrets.token_urlsafe(24),
+                    courier_name=courier,
+                    courier_phone=phone,
+                    driver_name=driver,
+                    driver_phone=driver_phone,
+                    vehicle_info=vehicle,
+                    status="PACKED",
+                    shipping_method_code=method_code,
+                    destination_city=order.city_province,
+                    destination_address=full_address,
+                    recipient_name=order.customer_name,
+                    recipient_phone=order.customer_phone,
+                    origin_lat=Decimal(str(origin_lat)),
+                    origin_lng=Decimal(str(origin_lng)),
+                    dest_lat=Decimal(str(dest_lat)),
+                    dest_lng=Decimal(str(dest_lng)),
+                    current_lat=Decimal(str(origin_lat)),
+                    current_lng=Decimal(str(origin_lng)),
+                    estimated_delivery_at=estimate,
+                    dispatched_at=now
+                )
+        except IntegrityError:
+            return DeliveryShipment.objects.get(order=order)
 
         order.tracking_number = tracking_num
         order.save(update_fields=['tracking_number'])
 
+        is_cod = (payment_method or "").upper() == "COD"
+        confirm_title = "COD Order Confirmed" if is_cod else "Order Payment Confirmed"
+        confirm_desc = (
+            f"Cash on Delivery order {order.order_number} queued for immediate packing."
+            if is_cod
+            else f"Payment verified via {payment_method.upper()}. Order {order.order_number} queued for immediate packing."
+        )
+
         DeliveryTimelineEvent.objects.create(
             shipment=shipment,
             status="ORDER_CONFIRMED",
-            title="Order Payment Confirmed",
-            description=f"Payment verified via KHQR. Order {order.order_number} queued for immediate packing.",
-            location="Phnom Penh Digital Clearing",
+            title=confirm_title,
+            description=confirm_desc,
+            location="Toul Kork Central Fulfillment Hub" if is_cod else "Phnom Penh Digital Clearing",
             occurred_at=now - timedelta(minutes=5)
         )
 

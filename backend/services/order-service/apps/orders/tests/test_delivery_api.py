@@ -39,6 +39,16 @@ class DeliveryAPITestCase(TestCase):
         self.assertIsNotNone(data['origin_lat'])
         self.assertIsNotNone(data['dest_lat'])
 
+    def test_public_tracking_omits_sensitive_pii(self):
+        url = f"/api/v1/orders/tracking/{self.shipment.tracking_number}/"
+        res = self.client.get(url)
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        data = res.json()
+        self.assertNotIn("recipient_phone", data)
+        self.assertNotIn("destination_address", data)
+        self.assertNotIn("driver_phone", data)
+        self.assertNotIn("rider_token", data)
+
     def test_rider_location_stream(self):
         url = f"/api/v1/orders/tracking/{self.shipment.tracking_number}/location/"
         payload = {
@@ -47,8 +57,44 @@ class DeliveryAPITestCase(TestCase):
             'heading': 120.0,
             'speed': 35.0
         }
-        res = self.client.patch(url, payload, format='json')
+        res = self.client.patch(
+            url,
+            payload,
+            format='json',
+            HTTP_X_RIDER_TOKEN=self.shipment.rider_token,
+        )
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.shipment.refresh_from_db()
         self.assertEqual(float(self.shipment.current_lat), 11.5620)
         self.assertEqual(self.shipment.status, "OUT_FOR_DELIVERY")
+
+    def test_rider_location_requires_token_or_admin(self):
+        url = f"/api/v1/orders/tracking/{self.shipment.tracking_number}/location/"
+        payload = {"latitude": 11.5620, "longitude": 104.9100}
+
+        unauth_res = self.client.patch(url, payload, format='json')
+        self.assertEqual(unauth_res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_customer_delivery_omits_rider_token_while_admin_includes_it(self):
+        customer_res = self.client.get(
+            f"/api/v1/orders/{self.order.order_number}/delivery/",
+            HTTP_X_ORDER_TOKEN=self.order.guest_access_token,
+        )
+        self.assertEqual(customer_res.status_code, status.HTTP_200_OK)
+        self.assertNotIn("rider_token", customer_res.json())
+
+        admin_res = self.client.get(
+            f"/api/v1/orders/admin/{self.order.order_number}/",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        self.assertEqual(admin_res.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            admin_res.json()["shipment"]["rider_token"],
+            self.shipment.rider_token,
+        )
+
+        session_spoof_res = self.client.get(
+            f"/api/v1/orders/{self.order.order_number}/",
+            HTTP_X_SESSION_KEY=self.order.guest_access_token,
+        )
+        self.assertEqual(session_spoof_res.status_code, status.HTTP_404_NOT_FOUND)

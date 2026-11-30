@@ -11,3 +11,4 @@ patches:
   - path: patches/web-nodeport.yaml
   - path: patches/admin-nodeport.yaml
   - path: patches/postgres-nodeport.yaml
+  - path: patches/services-config-demo.yaml

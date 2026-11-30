@@ -279,6 +279,9 @@ export async function submitOrderCheckout(payload: {
     const paymentMethodUpper = (payload.customer.paymentMethod || "khqr").toUpperCase();
     paymentRecord = await apiClient<CheckoutApiResponse["payment"]>("/payments/", {
       method: "POST",
+      headers: order.guest_access_token
+        ? { "X-Order-Token": order.guest_access_token }
+        : undefined,
       body: JSON.stringify({
         order_id: order.id,
         order_number: order.order_number,
@@ -300,7 +303,10 @@ export async function submitOrderCheckout(payload: {
 /**
  * Check payment status for polling the Bakong KHQR modal.
  */
-export async function checkPaymentStatus(paymentId: string): Promise<{
+export async function checkPaymentStatus(
+  paymentId: string,
+  orderToken?: string
+): Promise<{
   payment_id: string;
   order_number: string;
   status: "PENDING" | "COMPLETED" | "FAILED";
@@ -312,15 +318,20 @@ export async function checkPaymentStatus(paymentId: string): Promise<{
 }> {
   return apiClient(`/payments/${paymentId}/status/`, {
     cache: "no-store",
+    headers: orderToken ? { "X-Order-Token": orderToken } : undefined,
   });
 }
 
 /**
  * Trigger immediate verification of payment.
  */
-export async function verifyPayment(paymentId: string): Promise<Record<string, unknown>> {
+export async function verifyPayment(
+  paymentId: string,
+  orderToken?: string
+): Promise<Record<string, unknown>> {
   return apiClient(`/payments/${paymentId}/verify/`, {
     method: "POST",
+    headers: orderToken ? { "X-Order-Token": orderToken } : undefined,
     body: JSON.stringify({ status: "PAID" }),
   });
 }
@@ -347,6 +358,7 @@ interface DjangoOrderResponse {
   total_usd: string;
   total_khr?: number;
   tracking_number?: string;
+  guest_access_token?: string;
   status: string;
   payment_status?: string;
   items?: Array<{
@@ -376,6 +388,7 @@ export async function fetchOrderDetail(
 
     const data = await apiClient<DjangoOrderResponse>(`/orders/${orderNumber}/`, {
       params: orderToken ? { token: orderToken } : undefined,
+      headers: orderToken ? { "X-Order-Token": orderToken } : undefined,
       cache: "no-store",
     });
 
@@ -383,9 +396,11 @@ export async function fetchOrderDetail(
       (data.payments?.[0]?.payment_method?.toLowerCase() as PaymentMethod) ||
       (data.payment_status === "UNPAID" ? "cod" : ("khqr" as PaymentMethod));
 
+    const paymentOrderToken = orderToken || data.guest_access_token;
     if (data.id) {
       try {
         const payRes = await apiClient<{ payment_method?: string }>(`/payments/order/${data.id}/`, {
+          headers: paymentOrderToken ? { "X-Order-Token": paymentOrderToken } : undefined,
           cache: "no-store",
         });
         if (payRes?.payment_method) {
@@ -502,14 +517,19 @@ export async function fetchDeliveryTracking(
 
 export async function updateRiderLocation(
   trackingNumber: string,
-  coords: { latitude: number; longitude: number; heading?: number | null; speed?: number | null }
+  coords: { latitude: number; longitude: number; heading?: number | null; speed?: number | null },
+  riderToken?: string
 ): Promise<boolean> {
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (riderToken) {
+      headers["X-Rider-Token"] = riderToken;
+    }
     const res = await fetch(
       `${getApiBase()}/orders/tracking/${encodeURIComponent(trackingNumber)}/location/`,
       {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(coords),
       }
     );

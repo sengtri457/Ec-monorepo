@@ -1,18 +1,78 @@
+import hmac
+import logging
 import os
 from decimal import Decimal
+import jwt
 from django.conf import settings
-from django.utils import timezone
 from django.db import connection, transaction
-from rest_framework import status, permissions, generics
-from rest_framework.views import APIView
+from django.utils import timezone
+from rest_framework import permissions, status
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
+from rest_framework.views import APIView
+from apps.core.permissions import IsInternalService, has_valid_internal_key
+from apps.payments.client import OrderServiceClient, OrderServiceUnavailableError
+from apps.payments.khqr import generate_khqr_md5, generate_khqr_payload
 from apps.payments.models import Payment, PaymentTransaction
-from apps.payments.serializers import (
-    CreatePaymentSerializer,
-    PaymentDetailSerializer,
-)
-from apps.payments.khqr import generate_khqr_payload, generate_khqr_md5
-from apps.payments.client import OrderServiceClient
+from apps.payments.serializers import CreatePaymentSerializer, PaymentDetailSerializer
+
+logger = logging.getLogger(__name__)
+
+
+def _decode_jwt_payload(request) -> dict | None:
+    auth_header = request.headers.get('Authorization', '')
+    if not auth_header:
+        return None
+    parts = auth_header.split()
+    if len(parts) != 2 or parts[0].lower() != 'bearer':
+        return None
+    secret = os.environ.get('JWT_SECRET_KEY') or getattr(settings, 'JWT_SECRET_KEY', settings.SECRET_KEY)
+    if not secret:
+        return None
+    try:
+        return jwt.decode(parts[1], secret, algorithms=['HS256'])
+    except jwt.PyJWTError:
+        return None
+
+
+def _is_staff_or_internal(request) -> bool:
+    if has_valid_internal_key(request):
+        return True
+    payload = _decode_jwt_payload(request)
+    return bool(payload and (payload.get('is_staff') or payload.get('is_superuser')))
+
+
+def _matches_order_summary(request, order_summary: dict) -> bool:
+    if _is_staff_or_internal(request):
+        return True
+    order_token = request.headers.get('X-Order-Token') or request.query_params.get('token') or ''
+    expected_token = order_summary.get('guest_access_token') or ''
+    if expected_token and order_token and hmac.compare_digest(order_token, expected_token):
+        return True
+    payload = _decode_jwt_payload(request)
+    if payload and order_summary.get('user_id') is not None:
+        return payload.get('user_id') == order_summary.get('user_id')
+    return False
+
+
+def _authorize_payment_order(request, order_id: str) -> dict | None:
+    if _is_staff_or_internal(request):
+        return None
+    try:
+        order_summary = OrderServiceClient.get_order_summary(order_id)
+    except OrderServiceUnavailableError:
+        return {"_unavailable": True}
+    if not order_summary or not _matches_order_summary(request, order_summary):
+        raise PermissionDenied("Valid order authorization is required.")
+    return order_summary
+
+
+def _demo_verification_enabled() -> bool:
+    env_demo = os.environ.get('ALLOW_DEMO_PAYMENT_VERIFICATION')
+    if env_demo is not None:
+        return env_demo.lower() in ('true', '1', 'yes')
+    return bool(settings.DEBUG)
+
 
 class HealthCheckView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -22,8 +82,9 @@ class HealthCheckView(APIView):
         try:
             with connection.cursor() as cursor:
                 cursor.execute("SELECT 1")
-        except Exception as e:
-            db_status = f"unhealthy: {str(e)}"
+        except Exception as exc:
+            logger.exception("Payment service health check database error")
+            db_status = f"unhealthy: {exc}" if settings.DEBUG else "unhealthy"
 
         return Response({
             "service": "payment-service",
@@ -31,6 +92,7 @@ class HealthCheckView(APIView):
             "database": db_status,
             "timestamp": timezone.now().isoformat()
         }, status=status.HTTP_200_OK if db_status == "healthy" else status.HTTP_503_SERVICE_UNAVAILABLE)
+
 
 class PaymentCreateView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -41,13 +103,42 @@ class PaymentCreateView(APIView):
         data = serializer.validated_data
 
         order_id = data['order_id']
-        order_number = data.get('order_number', '')
         payment_method = data['payment_method']
-        amount_usd = data['amount_usd']
-        amount_khr = data.get('amount_khr', 0)
+
+        try:
+            order_summary = OrderServiceClient.get_order_summary(str(order_id))
+        except OrderServiceUnavailableError:
+            return Response(
+                {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to validate order with order-service."}},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+
+        if not order_summary:
+            return Response(
+                {"error": {"code": "ORDER_NOT_FOUND", "message": "Order not found."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if not _matches_order_summary(request, order_summary):
+            raise PermissionDenied("Valid order authorization is required to initiate payment.")
+
+        if order_summary.get('payment_status') == 'PAID':
+            return Response(
+                {"error": {"code": "ALREADY_PAID", "message": "Order is already paid."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        authoritative_usd = Decimal(str(order_summary['total_usd']))
+        if abs(data['amount_usd'] - authoritative_usd) > Decimal('0.01'):
+            return Response(
+                {"error": {"code": "AMOUNT_MISMATCH", "message": "Payment amount does not match authoritative order total."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        order_number = order_summary.get('order_number') or data.get('order_number', '')
+        amount_khr = order_summary.get('total_khr') or data.get('amount_khr', 0)
 
         with transaction.atomic():
-            # 1. Reject if already paid
             completed_payment = Payment.objects.filter(
                 order_id=order_id,
                 status='COMPLETED'
@@ -58,7 +149,6 @@ class PaymentCreateView(APIView):
                     status=status.HTTP_400_BAD_REQUEST
                 )
 
-            # 2. Reuse existing pending payment intent (idempotency)
             existing_pending = Payment.objects.filter(
                 order_id=order_id,
                 status='PENDING'
@@ -70,7 +160,7 @@ class PaymentCreateView(APIView):
                 order_id=order_id,
                 order_number=order_number,
                 payment_method=payment_method,
-                amount_usd=amount_usd,
+                amount_usd=authoritative_usd,
                 amount_khr=amount_khr,
                 status='PENDING'
             )
@@ -85,7 +175,7 @@ class PaymentCreateView(APIView):
                     bakong_account_id=bakong_account,
                     merchant_name=merchant_name,
                     merchant_city=merchant_city,
-                    amount=amount_usd,
+                    amount=authoritative_usd,
                     currency='USD',
                     bill_number=order_number or str(order_id)[:8],
                     store_label=merchant_name,
@@ -100,16 +190,27 @@ class PaymentCreateView(APIView):
             PaymentTransaction.objects.create(
                 payment=payment,
                 action='PAYMENT_CREATED',
-                raw_data={'method': payment_method, 'amount_usd': str(amount_usd)}
+                raw_data={'method': payment_method, 'amount_usd': str(authoritative_usd)}
             )
 
         return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_201_CREATED)
 
-class PaymentDetailView(generics.RetrieveAPIView):
+
+class PaymentDetailView(APIView):
     permission_classes = [permissions.AllowAny]
-    queryset = Payment.objects.all()
-    serializer_class = PaymentDetailSerializer
-    lookup_field = 'id'
+
+    def get(self, request, id):
+        payment = Payment.objects.filter(id=id).first()
+        if not payment:
+            return Response({"error": "Payment not found."}, status=status.HTTP_404_NOT_FOUND)
+        auth_state = _authorize_payment_order(request, str(payment.order_id))
+        if isinstance(auth_state, dict) and auth_state.get("_unavailable"):
+            return Response(
+                {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to verify order ownership."}},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_200_OK)
+
 
 class PaymentOrderByUUIDView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -118,81 +219,24 @@ class PaymentOrderByUUIDView(APIView):
         payment = Payment.objects.filter(order_id=order_id).first()
         if not payment:
             return Response({"error": "Payment for specified order not found."}, status=status.HTTP_404_NOT_FOUND)
+        auth_state = _authorize_payment_order(request, str(order_id))
+        if isinstance(auth_state, dict) and auth_state.get("_unavailable"):
+            return Response(
+                {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to verify order ownership."}},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
         return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_200_OK)
 
-class PaymentVerifyView(APIView):
-    permission_classes = [permissions.AllowAny]
 
-    def post(self, request, id):
-        try:
-            payment = Payment.objects.get(id=id)
-        except Payment.DoesNotExist:
-            return Response({"error": "Payment not found."}, status=status.HTTP_404_NOT_FOUND)
-
-        # Security check: Internal service key or Debug demo mode
-        expected_key = getattr(settings, 'INTERNAL_SERVICE_KEY', 'ec-internal-shared-secret-key-2026')
-        received_key = request.headers.get('X-Internal-Service-Key')
-        is_internal = received_key and received_key == expected_key
-        is_debug_demo = getattr(settings, 'DEBUG', True) or os.environ.get('ALLOW_DEMO_PAYMENT_VERIFICATION', 'true').lower() == 'true'
-
-        if not is_internal and not is_debug_demo:
-            return Response({
-                "error": {
-                    "code": "FORBIDDEN",
-                    "message": "Direct public payment verification is disabled in production without internal authorization."
-                }
-            }, status=status.HTTP_403_FORBIDDEN)
-
-        # Idempotency check: if already completed, return without duplicate transitions
+def _complete_payment_and_notify(payment_id, action_name: str, raw_data: dict) -> tuple[Payment | None, bool, str | None]:
+    """
+    Atomically lock and mark a payment COMPLETED, then notify order-service.
+    Returns (payment, was_already_completed, error_message). Rolls back on sync failure.
+    """
+    with transaction.atomic():
+        payment = Payment.objects.select_for_update().get(id=payment_id)
         if payment.status == 'COMPLETED':
-            return Response({
-                'status': 'SUCCESS',
-                'payment': PaymentDetailSerializer(payment).data,
-                'message': 'Payment already verified and completed.'
-            }, status=status.HTTP_200_OK)
-
-        action_name = 'VERIFIED_SUCCESSFUL' if is_internal else 'SIMULATED_DEMO_VERIFIED'
-
-        with transaction.atomic():
-            payment.status = 'COMPLETED'
-            payment.paid_at = timezone.now()
-            payment.save(update_fields=['status', 'paid_at'])
-
-            PaymentTransaction.objects.create(
-                payment=payment,
-                action=action_name,
-                raw_data=request.data or {'status': 'COMPLETED', 'mode': action_name}
-            )
-
-        # Notify Order Service asynchronously / synchronously through REST
-        OrderServiceClient.notify_order_paid(
-            order_id=str(payment.order_id),
-            payment_id=str(payment.id)
-        )
-
-        return Response({
-            'status': 'SUCCESS',
-            'payment': PaymentDetailSerializer(payment).data,
-            'message': 'Payment verified and Order Service notified.'
-        }, status=status.HTTP_200_OK)
-
-class PaymentCallbackView(APIView):
-    permission_classes = [permissions.AllowAny]
-
-    def post(self, request):
-        md5_hash = request.data.get('md5') or request.data.get('khqr_md5') or request.data.get('transaction_reference')
-        if not md5_hash:
-            return Response({"error": "Missing md5 or transaction_reference in callback."}, status=status.HTTP_400_BAD_REQUEST)
-
-        payment = Payment.objects.filter(transaction_reference=md5_hash).first()
-        if not payment:
-            payment = Payment.objects.filter(khqr_md5=md5_hash).first()
-
-        if not payment:
-            return Response({"error": "No matching payment record found."}, status=status.HTTP_404_NOT_FOUND)
-
-        if payment.status == 'COMPLETED':
-            return Response({"status": "SUCCESS", "message": "Callback already processed (idempotent)."}, status=status.HTTP_200_OK)
+            return payment, True, None
 
         payment.status = 'COMPLETED'
         payment.paid_at = timezone.now()
@@ -200,13 +244,99 @@ class PaymentCallbackView(APIView):
 
         PaymentTransaction.objects.create(
             payment=payment,
-            action='CALLBACK_VERIFIED',
-            raw_data=request.data
+            action=action_name,
+            raw_data=raw_data,
         )
 
-        OrderServiceClient.notify_order_paid(str(payment.order_id), str(payment.id))
+        if not OrderServiceClient.notify_order_paid(
+            order_id=str(payment.order_id),
+            payment_id=str(payment.id),
+        ):
+            transaction.set_rollback(True)
+            return None, False, "Order service synchronization failed."
+
+    return payment, False, None
+
+
+class PaymentVerifyView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request, id):
+        payment_lookup = Payment.objects.filter(id=id).first()
+        if not payment_lookup:
+            return Response({"error": "Payment not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        is_internal = has_valid_internal_key(request)
+        if not is_internal:
+            if not _demo_verification_enabled():
+                return Response({
+                    "error": {
+                        "code": "FORBIDDEN",
+                        "message": "Direct public payment verification is disabled without internal authorization."
+                    }
+                }, status=status.HTTP_403_FORBIDDEN)
+            auth_state = _authorize_payment_order(request, str(payment_lookup.order_id))
+            if isinstance(auth_state, dict) and auth_state.get("_unavailable"):
+                return Response(
+                    {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to verify order ownership."}},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+
+        action_name = 'VERIFIED_SUCCESSFUL' if is_internal else 'SIMULATED_DEMO_VERIFIED'
+        payment, already_completed, sync_error = _complete_payment_and_notify(
+            id,
+            action_name,
+            request.data or {'status': 'COMPLETED', 'mode': action_name},
+        )
+        if sync_error:
+            return Response(
+                {"error": {"code": "ORDER_SYNC_FAILED", "message": "Payment verification aborted because order-service synchronization failed."}},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        if already_completed:
+            return Response({
+                'status': 'SUCCESS',
+                'payment': PaymentDetailSerializer(payment).data,
+                'message': 'Payment already verified and completed.'
+            }, status=status.HTTP_200_OK)
+
+        return Response({
+            'status': 'SUCCESS',
+            'payment': PaymentDetailSerializer(payment).data,
+            'message': 'Payment verified and Order Service notified.'
+        }, status=status.HTTP_200_OK)
+
+
+class PaymentCallbackView(APIView):
+    permission_classes = [IsInternalService]
+
+    def post(self, request):
+        md5_hash = request.data.get('md5') or request.data.get('khqr_md5') or request.data.get('transaction_reference')
+        if not md5_hash:
+            return Response({"error": "Missing md5 or transaction_reference in callback."}, status=status.HTTP_400_BAD_REQUEST)
+
+        payment_lookup = (
+            Payment.objects.filter(transaction_reference=md5_hash).first()
+            or Payment.objects.filter(khqr_md5=md5_hash).first()
+        )
+        if not payment_lookup:
+            return Response({"error": "No matching payment record found."}, status=status.HTTP_404_NOT_FOUND)
+
+        _, already_completed, sync_error = _complete_payment_and_notify(
+            payment_lookup.id,
+            'CALLBACK_VERIFIED',
+            request.data,
+        )
+        if sync_error:
+            return Response(
+                {"error": {"code": "ORDER_SYNC_FAILED", "message": "Order service synchronization failed."}},
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
+        if already_completed:
+            return Response({"status": "SUCCESS", "message": "Callback already processed (idempotent)."}, status=status.HTTP_200_OK)
 
         return Response({"status": "SUCCESS", "message": "Callback processed."}, status=status.HTTP_200_OK)
+
 
 class KHQRGenerateView(APIView):
     permission_classes = [permissions.AllowAny]

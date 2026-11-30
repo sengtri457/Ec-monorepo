@@ -56,7 +56,7 @@ class Command(BaseCommand):
                 }
             )
 
-            product, p_created = Product.objects.update_or_create(
+            product, _ = Product.objects.update_or_create(
                 slug=item['slug'],
                 defaults={
                     'title': item['title'],
@@ -98,7 +98,7 @@ class Command(BaseCommand):
                 clean_size = size.upper().replace(' ', '')
                 sku = f"CLO-{item['id']:04d}-{clean_size}"
 
-                variant, v_created = ProductVariant.objects.update_or_create(
+                variant, _ = ProductVariant.objects.update_or_create(
                     product=product,
                     size=size,
                     color=item.get('fabric', '').split('&')[0].strip() if item.get('fabric') else '',

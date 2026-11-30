@@ -2,7 +2,7 @@
 .SYNOPSIS
     Builds all container images for the University E-Commerce Kubernetes deployment.
 .DESCRIPTION
-    Builds the 5 Django microservices and 2 Next.js standalone frontends.
+    Builds the 5 Django microservices and 2 Next.js standalone frontends inside multi-stage Docker builds.
     Optionally loads the images directly into Minikube or Kind clusters.
 #>
 
@@ -19,44 +19,45 @@ Write-Host " Building Kubernetes Container Images (Local Dev)" -ForegroundColor 
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 $root = Resolve-Path "$PSScriptRoot\.."
-
-Write-Host "`n>>> Building Next.js standalone bundles for Kubernetes..." -ForegroundColor Yellow
-$prevApiUrl = $env:NEXT_PUBLIC_API_URL
-$prevStoreUrl = $env:NEXT_PUBLIC_STORE_URL
-$prevBakongId = $env:BAKONG_ACCOUNT_ID
-$prevBakongMerchant = $env:BAKONG_MERCHANT_NAME
-try {
-    $env:NEXT_PUBLIC_API_URL = "http://localhost:30080/api/v1"
-    $env:NEXT_PUBLIC_STORE_URL = "http://localhost:30000"
-    if (-not $env:BAKONG_ACCOUNT_ID) { $env:BAKONG_ACCOUNT_ID = "clothes@abaa" }
-    if (-not $env:BAKONG_MERCHANT_NAME) { $env:BAKONG_MERCHANT_NAME = "Clothes Apparel Co" }
-
-    Push-Location $root
-    pnpm --filter web build
-    if ($LASTEXITCODE -ne 0) { Write-Error "Failed to build Next.js web app"; exit 1 }
-    pnpm --filter admin build
-    if ($LASTEXITCODE -ne 0) { Write-Error "Failed to build Next.js admin app"; exit 1 }
-} finally {
-    Pop-Location
-    $env:NEXT_PUBLIC_API_URL = $prevApiUrl
-    $env:NEXT_PUBLIC_STORE_URL = $prevStoreUrl
-    $env:BAKONG_ACCOUNT_ID = $prevBakongId
-    $env:BAKONG_MERCHANT_NAME = $prevBakongMerchant
-}
+$k8sApiUrl = if ($env:NEXT_PUBLIC_API_URL) { $env:NEXT_PUBLIC_API_URL } else { "http://localhost:30080/api/v1" }
+$k8sStoreUrl = if ($env:NEXT_PUBLIC_STORE_URL) { $env:NEXT_PUBLIC_STORE_URL } else { "http://localhost:30000" }
+$bakongId = if ($env:BAKONG_ACCOUNT_ID) { $env:BAKONG_ACCOUNT_ID } else { "clothes@abaa" }
+$bakongMerchant = if ($env:BAKONG_MERCHANT_NAME) { $env:BAKONG_MERCHANT_NAME } else { "Clothes Apparel Co" }
+$googleClientId = if ($env:NEXT_PUBLIC_GOOGLE_CLIENT_ID) { $env:NEXT_PUBLIC_GOOGLE_CLIENT_ID } elseif ($env:GOOGLE_CLIENT_ID) { $env:GOOGLE_CLIENT_ID } else { "" }
 
 $images = @(
-    @{ Name = "ec-user-service:latest"; Context = "$root\backend\services\user-service"; Dockerfile = "$root\backend\services\user-service\Dockerfile" },
-    @{ Name = "ec-product-service:latest"; Context = "$root\backend\services\product-service"; Dockerfile = "$root\backend\services\product-service\Dockerfile" },
-    @{ Name = "ec-order-service:latest"; Context = "$root\backend\services\order-service"; Dockerfile = "$root\backend\services\order-service\Dockerfile" },
-    @{ Name = "ec-payment-service:latest"; Context = "$root\backend\services\payment-service"; Dockerfile = "$root\backend\services\payment-service\Dockerfile" },
-    @{ Name = "ec-notification-service:latest"; Context = "$root\backend\services\notification-service"; Dockerfile = "$root\backend\services\notification-service\Dockerfile" },
-    @{ Name = "ec-web:latest"; Context = "$root"; Dockerfile = "$root\apps\web\Dockerfile" },
-    @{ Name = "ec-admin:latest"; Context = "$root"; Dockerfile = "$root\apps\admin\Dockerfile" }
+    @{ Name = "ec-user-service:latest"; Context = "$root\backend\services\user-service"; Dockerfile = "$root\backend\services\user-service\Dockerfile"; BuildArgs = @() },
+    @{ Name = "ec-product-service:latest"; Context = "$root\backend\services\product-service"; Dockerfile = "$root\backend\services\product-service\Dockerfile"; BuildArgs = @() },
+    @{ Name = "ec-order-service:latest"; Context = "$root\backend\services\order-service"; Dockerfile = "$root\backend\services\order-service\Dockerfile"; BuildArgs = @() },
+    @{ Name = "ec-payment-service:latest"; Context = "$root\backend\services\payment-service"; Dockerfile = "$root\backend\services\payment-service\Dockerfile"; BuildArgs = @() },
+    @{ Name = "ec-notification-service:latest"; Context = "$root\backend\services\notification-service"; Dockerfile = "$root\backend\services\notification-service\Dockerfile"; BuildArgs = @() },
+    @{
+        Name = "ec-web:latest"
+        Context = "$root"
+        Dockerfile = "$root\apps\web\Dockerfile"
+        BuildArgs = @(
+            "--build-arg", "NEXT_PUBLIC_API_URL=$k8sApiUrl",
+            "--build-arg", "NEXT_PUBLIC_STORE_URL=$k8sStoreUrl",
+            "--build-arg", "NEXT_PUBLIC_GOOGLE_CLIENT_ID=$googleClientId",
+            "--build-arg", "BAKONG_ACCOUNT_ID=$bakongId",
+            "--build-arg", "BAKONG_MERCHANT_NAME=$bakongMerchant"
+        )
+    },
+    @{
+        Name = "ec-admin:latest"
+        Context = "$root"
+        Dockerfile = "$root\apps\admin\Dockerfile"
+        BuildArgs = @(
+            "--build-arg", "NEXT_PUBLIC_API_URL=$k8sApiUrl",
+            "--build-arg", "NEXT_PUBLIC_STORE_URL=$k8sStoreUrl"
+        )
+    }
 )
 
 foreach ($img in $images) {
     Write-Host "`n>>> Building $($img.Name)..." -ForegroundColor Yellow
-    docker build -t $img.Name -f $img.Dockerfile $img.Context
+    $dockerArgs = @("build", "-t", $img.Name, "-f", $img.Dockerfile) + $img.BuildArgs + @($img.Context)
+    & docker @dockerArgs
     if ($LASTEXITCODE -ne 0) {
         Write-Error "Failed to build $($img.Name)"
         exit 1

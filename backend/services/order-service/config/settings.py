@@ -2,24 +2,27 @@
 Django settings for Order Service.
 """
 import os
+import sys
 from pathlib import Path
 from decimal import Decimal
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+is_test = 'test' in sys.argv or 'pytest' in sys.modules or os.environ.get('TESTING') == 'True'
 
-try:
-    from dotenv import load_dotenv
-    for env_candidate in [
-        BASE_DIR / '.env',
-        BASE_DIR / '.env.local',
-        BASE_DIR.parent / '.env',
-        BASE_DIR.parent.parent / '.env',
-    ]:
-        if env_candidate.exists():
-            load_dotenv(env_candidate, override=True)
-            break
-except Exception:
-    pass
+if not is_test:
+    try:
+        from dotenv import load_dotenv
+        for env_candidate in [
+            BASE_DIR / '.env',
+            BASE_DIR / '.env.local',
+            BASE_DIR.parent / '.env',
+            BASE_DIR.parent.parent / '.env',
+        ]:
+            if env_candidate.exists():
+                load_dotenv(env_candidate, override=False)
+                break
+    except ImportError:
+        pass
 
 SECRET_KEY = os.environ.get('DJANGO_SECRET_KEY', 'order-service-insecure-secret-key-change-in-prod')
 DEBUG = os.environ.get('DJANGO_DEBUG', 'True').lower() in ('true', '1', 'yes')
@@ -82,9 +85,6 @@ DB_PASSWORD = os.environ.get('DB_PASSWORD', '')
 DB_HOST = os.environ.get('DB_HOST', '')
 DB_PORT = os.environ.get('DB_PORT', '5432')
 
-import sys
-is_test = 'test' in sys.argv or 'pytest' in sys.modules or os.environ.get('TESTING') == 'True'
-
 if not is_test and (DB_ENGINE == 'django.db.backends.postgresql' or (DB_HOST and DB_USER)):
     DATABASES = {
         'default': {
@@ -115,14 +115,23 @@ STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_ALL_ORIGINS = os.environ.get(
+    'CORS_ALLOW_ALL_ORIGINS',
+    'True' if DEBUG else 'False'
+).lower() in ('true', '1', 'yes')
+CORS_ALLOWED_ORIGINS = [
+    o.strip() for o in os.environ.get(
+        'CORS_ALLOWED_ORIGINS',
+        'http://localhost:3000,http://localhost:3001,http://localhost:30000,http://localhost:30001,http://localhost:30080'
+    ).split(',') if o.strip()
+]
 CORS_ALLOW_CREDENTIALS = True
 
 REST_FRAMEWORK = {
-    'DEFAULT_RENDERER_CLASSES': [
-        'rest_framework.renderers.JSONRenderer',
-        'rest_framework.renderers.BrowsableAPIRenderer',
-    ],
+    'DEFAULT_RENDERER_CLASSES': (
+        ['rest_framework.renderers.JSONRenderer', 'rest_framework.renderers.BrowsableAPIRenderer']
+        if DEBUG else ['rest_framework.renderers.JSONRenderer']
+    ),
     'DEFAULT_PAGINATION_CLASS': 'rest_framework.pagination.PageNumberPagination',
     'PAGE_SIZE': 20,
 }
@@ -131,3 +140,7 @@ REST_FRAMEWORK = {
 DEFAULT_TAX_RATE = Decimal(os.environ.get('DEFAULT_TAX_RATE', '0.00'))
 KHR_EXCHANGE_RATE = 4100
 JWT_SECRET_KEY = os.environ.get('JWT_SECRET_KEY', SECRET_KEY)
+INTERNAL_SERVICE_KEY = os.environ.get(
+    'INTERNAL_SERVICE_KEY',
+    'ec-internal-shared-secret-key-2026' if (DEBUG or is_test) else '',
+)

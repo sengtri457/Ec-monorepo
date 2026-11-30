@@ -26,10 +26,19 @@ class CreateReservationSerializer(serializers.Serializer):
 class StockReservationItemSerializer(serializers.ModelSerializer):
     variant_id = serializers.IntegerField(source='variant.id', read_only=True)
     sku = serializers.CharField(source='variant.sku', read_only=True)
+    product_title = serializers.CharField(source='variant.product.title', read_only=True)
+    size = serializers.CharField(source='variant.size', read_only=True)
+    color = serializers.CharField(source='variant.color', read_only=True)
+    unit_price = serializers.DecimalField(
+        source='variant.effective_price',
+        max_digits=10,
+        decimal_places=2,
+        read_only=True,
+    )
 
     class Meta:
         model = StockReservationItem
-        fields = ['variant_id', 'sku', 'quantity']
+        fields = ['variant_id', 'sku', 'product_title', 'size', 'color', 'unit_price', 'quantity']
 
 class StockReservationDetailSerializer(serializers.ModelSerializer):
     items = StockReservationItemSerializer(many=True, read_only=True)

@@ -8,7 +8,9 @@ PAYMENT_SERVICE_URL = os.environ.get('PAYMENT_SERVICE_URL', 'http://payment-serv
 NOTIFICATION_SERVICE_URL = os.environ.get('NOTIFICATION_SERVICE_URL', 'http://notification-service:8000')
 
 def get_internal_headers() -> dict:
-    key = os.environ.get('INTERNAL_SERVICE_KEY', getattr(settings, 'INTERNAL_SERVICE_KEY', 'ec-internal-shared-secret-key-2026'))
+    key = os.environ.get('INTERNAL_SERVICE_KEY')
+    if key is None:
+        key = getattr(settings, 'INTERNAL_SERVICE_KEY', '')
     return {
         'Content-Type': 'application/json',
         'X-Internal-Service-Key': key,

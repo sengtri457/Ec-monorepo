@@ -135,6 +135,55 @@ class DeliveryShipmentSerializer(serializers.ModelSerializer):
             'updated_at',
         ]
 
+
+class AdminDeliveryShipmentSerializer(DeliveryShipmentSerializer):
+    """Full shipment payload including privileged courier token for admin and internal callers."""
+
+    class Meta(DeliveryShipmentSerializer.Meta):
+        fields = DeliveryShipmentSerializer.Meta.fields + ['rider_token']
+
+
+class PublicDeliveryShipmentSerializer(serializers.ModelSerializer):
+    """Sanitized shipment payload for unauthenticated tracking lookups (omits customer/driver PII)."""
+    timeline = DeliveryTimelineEventSerializer(many=True, read_only=True)
+    order_number = serializers.CharField(source='order.order_number', read_only=True)
+
+    class Meta:
+        model = DeliveryShipment
+        fields = [
+            'id',
+            'order_number',
+            'tracking_number',
+            'courier_name',
+            'courier_phone',
+            'driver_name',
+            'vehicle_info',
+            'status',
+            'shipping_method_code',
+            'destination_city',
+            'origin_lat',
+            'origin_lng',
+            'dest_lat',
+            'dest_lng',
+            'current_lat',
+            'current_lng',
+            'heading',
+            'speed',
+            'estimated_delivery_at',
+            'dispatched_at',
+            'delivered_at',
+            'timeline',
+            'created_at',
+            'updated_at',
+        ]
+
+
+class RiderLocationUpdateSerializer(serializers.Serializer):
+    latitude = serializers.FloatField(min_value=-90.0, max_value=90.0)
+    longitude = serializers.FloatField(min_value=-180.0, max_value=180.0)
+    heading = serializers.FloatField(required=False, allow_null=True, min_value=0.0, max_value=360.0)
+    speed = serializers.FloatField(required=False, allow_null=True, min_value=0.0, max_value=300.0)
+
 class AdminOrderListSerializer(serializers.ModelSerializer):
     items_count = serializers.IntegerField(source='items.count', read_only=True)
     shipping_method_name = serializers.CharField(source='shipping_method.name', read_only=True)
@@ -163,7 +212,7 @@ class OrderStatusHistorySerializer(serializers.ModelSerializer):
         fields = ['id', 'from_status', 'to_status', 'changed_by_user_id', 'notes', 'created_at']
 
 class AdminOrderDetailSerializer(OrderSerializer):
-    shipment = DeliveryShipmentSerializer(read_only=True)
+    shipment = AdminDeliveryShipmentSerializer(read_only=True)
     status_history = OrderStatusHistorySerializer(many=True, read_only=True)
 
     class Meta(OrderSerializer.Meta):

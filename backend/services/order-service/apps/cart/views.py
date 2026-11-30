@@ -9,24 +9,22 @@ from apps.cart.serializers import (
     CartSerializer,
     CartItemAddSerializer,
     CartItemUpdateSerializer,
-    CartItemSerializer,
 )
+
 
 def get_current_user_id(request):
     auth_header = request.headers.get('Authorization')
     if auth_header and auth_header.startswith('Bearer '):
-        token = auth_header.split(' ')[1]
-        secrets_to_try = [
-            getattr(settings, 'JWT_SECRET_KEY', None),
-            'shared-jwt-secret-key-change-in-production',
-            getattr(settings, 'SECRET_KEY', None),
-        ]
-        for secret in filter(None, secrets_to_try):
-            try:
-                payload = jwt.decode(token, secret, algorithms=['HS256'])
-                return payload.get('user_id')
-            except jwt.PyJWTError:
-                continue
+        parts = auth_header.split(' ', 1)
+        if len(parts) == 2:
+            token = parts[1].strip()
+            secret = getattr(settings, 'JWT_SECRET_KEY', None) or getattr(settings, 'SECRET_KEY', None)
+            if secret:
+                try:
+                    payload = jwt.decode(token, secret, algorithms=['HS256'])
+                    return payload.get('user_id')
+                except jwt.PyJWTError:
+                    return None
     return None
 
 def get_or_create_cart(request) -> Cart:

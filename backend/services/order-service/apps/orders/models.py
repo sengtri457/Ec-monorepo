@@ -198,6 +198,7 @@ class DeliveryShipment(TimeStampedModel, UUIDModel):
         related_name='shipment'
     )
     tracking_number = models.CharField(max_length=64, unique=True, db_index=True)
+    rider_token = models.CharField(max_length=64, default=generate_order_token, blank=True)
     courier_name = models.CharField(max_length=120, default='Clothes Express Phnom Penh')
     courier_phone = models.CharField(max_length=40, blank=True, default='+855 12 889 900')
     driver_name = models.CharField(max_length=120, blank=True)
@@ -229,6 +230,11 @@ class DeliveryShipment(TimeStampedModel, UUIDModel):
         verbose_name = 'Delivery Shipment'
         verbose_name_plural = 'Delivery Shipments'
         ordering = ['-created_at']
+
+    def save(self, *args, **kwargs):
+        if not self.rider_token:
+            self.rider_token = generate_order_token()
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Shipment {self.tracking_number} ({self.status}) for Order {self.order.order_number}"

@@ -28,3 +28,4 @@ resources:
   - services/web.yaml
   - services/admin.yaml
   - services/gateway.yaml
+  - cronjobs/reap-expired-reservations.yaml

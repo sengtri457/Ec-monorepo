@@ -1,6 +1,6 @@
 import datetime
 import jwt
-from typing import Dict, Any, Optional
+from typing import Dict, Any
 
 def generate_jwt_tokens(user_id: Any, email: str, username: str, secret_key: str, expiration_hours: int = 24) -> Dict[str, str]:
     now = datetime.datetime.now(datetime.timezone.utc)

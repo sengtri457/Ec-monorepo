@@ -33,10 +33,9 @@ spec:
               value: "3001"
             - name: NODE_ENV
               value: "production"
+            # Client-side NEXT_PUBLIC_API_URL is baked at Docker build time; SSR uses INTERNAL_API_URL and NEXT_PUBLIC_STORE_URL
             - name: INTERNAL_API_URL
               value: "http://gateway/api/v1"
-            - name: NEXT_PUBLIC_API_URL
-              value: "http://localhost:30080/api/v1"
             - name: NEXT_PUBLIC_STORE_URL
               value: "http://localhost:30000"
           livenessProbe:

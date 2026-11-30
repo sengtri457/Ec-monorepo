@@ -41,6 +41,14 @@ jobs:
           fi
           pip install pytest pytest-django
 
+      - name: Check Pending Django Migrations
+        if: startsWith(matrix.service, 'services/')
+        working-directory: backend/${{ matrix.service }}
+        env:
+          TESTING: "True"
+        run: |
+          python manage.py makemigrations --check --dry-run
+
       - name: Run Pytest
         working-directory: backend/${{ matrix.service }}
         run: |

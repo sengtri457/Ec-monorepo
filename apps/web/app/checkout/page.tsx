@@ -48,6 +48,7 @@ export default function CheckoutPage() {
     isOpen: boolean;
     paymentId: string;
     orderNumber: string;
+    orderToken?: string;
     payload: string;
     amountUsd: number;
     amountKhr: number;
@@ -55,6 +56,7 @@ export default function CheckoutPage() {
     isOpen: false,
     paymentId: "",
     orderNumber: "",
+    orderToken: undefined,
     payload: "",
     amountUsd: 0,
     amountKhr: 0,
@@ -256,6 +258,7 @@ export default function CheckoutPage() {
           isOpen: true,
           paymentId: backendRes.payment?.id || `pay-${orderNumber}`,
           orderNumber: orderNumber,
+          orderToken: backendRes.order.guest_access_token,
           payload: backendRes.payment?.khqr_payload || checkoutKhqrPreview,
           amountUsd: backendRes.payment ? parseFloat(String(backendRes.payment.amount_usd)) : calculatedTotal,
           amountKhr: backendRes.payment ? backendRes.payment.amount_khr : calculatedTotalKhr,
@@ -892,6 +895,7 @@ export default function CheckoutPage() {
         onSuccess={handleKhqrSuccess}
         paymentId={khqrData.paymentId}
         orderNumber={khqrData.orderNumber}
+        orderToken={khqrData.orderToken}
         khqrPayload={khqrData.payload}
         amountUsd={khqrData.amountUsd}
         amountKhr={khqrData.amountKhr}
