@@ -4,7 +4,15 @@ All notable changes to this project are documented in this file.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and groups entries generated from Conventional Commits.
 
-## [Unreleased] - 2026-11-30 (`feat/backend-devops-hardening`, `04b1224..HEAD`)
+## [Unreleased] - 2026-11-30 (`docs/init-monorepo-readmes`)
+
+### Documentation
+- **Comprehensive Monorepo Documentation Suite**:
+  - **Root (`README.md`)**: Complete architectural overview, system diagram, monorepo directory layout, quick-start guide across Docker Compose, Turborepo, and Kubernetes, testing matrix, and security guardrails.
+  - **Applications (`apps/admin/README.md`)**: Operational management and fleet dispatch portal guide, dark-mode vector map integration, courier GPS dispatch links, order lifecycle controls, and environment configuration.
+  - **Infrastructure (`infrastructure/README.md`)**: Dual-profile Docker Compose environment guide (`core` vs `all`), Kubernetes Kustomize manifests, multi-tenant database provisioning, and healthcheck architectures.
+  - **Shared Packages (`packages/`)**: Dedicated documentation for `@ec/map-basemap` (MapLibre vector maps & Cambodia geodetics), `@ec/types` (TypeScript contracts and domain models), `@ec/typescript-config` (shared tsconfigs), and enhanced `@ec/py-common` (JWT, KHQR EMVCo, HMAC permissions, standardized responses).
+  - **Microservices (`backend/services/`)**: Detailed READMEs for all 5 decoupled Django microservices (`user-service`, `product-service`, `order-service`, `payment-service`, `notification-service`) detailing API endpoints, security mechanisms, environment variables, and test commands.
 
 ### Security & Bug Fixes
 - **User Service (`GoogleAuthView` & `RefreshTokenSerializer`)**: Enforce `user.is_active` validation in `GoogleAuthView` (rejecting deactivated accounts with HTTP `403 FORBIDDEN`) and `RefreshTokenSerializer` (raising validation error), preventing suspended users from bypassing account deactivation via OAuth or token refresh.
