@@ -224,3 +224,37 @@ class TestUserService:
                 format='json',
             )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_google_auth_rejects_inactive_user(self, api_client, monkeypatch, create_user):
+        user = create_user(email="banned@example.com", username="banneduser")
+        user.is_active = False
+        user.save(update_fields=['is_active'])
+        monkeypatch.setenv("GOOGLE_CLIENT_ID", "expected-client-id.apps.googleusercontent.com")
+        mock_resp = Mock(ok=True, status_code=200)
+        mock_resp.json.return_value = {
+            "email": "banned@example.com",
+            "name": "Banned User",
+            "aud": "expected-client-id.apps.googleusercontent.com",
+            "email_verified": "true",
+        }
+        with patch("apps.accounts.views.requests.get", return_value=mock_resp):
+            response = api_client.post(
+                '/api/v1/auth/google/',
+                {"id_token": "valid-token-for-banned-user"},
+                format='json',
+            )
+        assert response.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_refresh_token_rejects_inactive_user(self, api_client, create_user):
+        user = create_user(email="disabled@example.com", username="disableduser")
+        tokens = generate_tokens_for_user(user)
+        user.is_active = False
+        user.save(update_fields=['is_active'])
+
+        response = api_client.post(
+            '/api/v1/auth/refresh/',
+            {"refresh": tokens['refresh']},
+            format='json',
+        )
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+

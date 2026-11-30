@@ -43,3 +43,8 @@
 | Task 41 | Align Frontend Token Forwarding & E2E Verification Scripts | Complete |
 | Task 42 | Harden Gateway, Dockerfiles, Compose Healthchecks & K8s Manifests | Complete |
 | Task 43 | Tighten ruff.toml & GitHub Actions DevSecOps Workflows | Complete |
+| Task 44 | Fix user-service Inactive Account Bypass (Google OAuth & Token Refresh) | Complete |
+| Task 45 | Fix order-service Delivery Auth, Timing Side-Channel & Cancelled Order Sync | Complete |
+| Task 46 | Fix payment-service Cancelled Order Check & 404 Timing Order | Complete |
+| Task 47 | Fix notification-service Guest Notification Leak on Missing user_id | Complete |
+| Task 48 | Full Verification Suite, Changelog Update & Remote Push | Complete |

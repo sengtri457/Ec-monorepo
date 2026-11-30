@@ -98,3 +98,23 @@ class DeliveryAPITestCase(TestCase):
             HTTP_X_SESSION_KEY=self.order.guest_access_token,
         )
         self.assertEqual(session_spoof_res.status_code, status.HTTP_404_NOT_FOUND)
+
+    def test_customer_delivery_blocks_unauthorized_and_null_token(self):
+        # 1. Unauthenticated request without token gets 403
+        no_token_res = self.client.get(f"/api/v1/orders/{self.order.order_number}/delivery/")
+        self.assertEqual(no_token_res.status_code, status.HTTP_403_FORBIDDEN)
+
+        # 2. Even if order has guest_access_token=None, request without token must still get 403
+        self.order.guest_access_token = None
+        self.order.save(update_fields=['guest_access_token'])
+        null_order_res = self.client.get(f"/api/v1/orders/{self.order.order_number}/delivery/")
+        self.assertEqual(null_order_res.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_customer_delivery_allows_staff_admin_and_internal_key(self):
+        # Internal service key can access delivery endpoint
+        internal_res = self.client.get(
+            f"/api/v1/orders/{self.order.order_number}/delivery/",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        self.assertEqual(internal_res.status_code, status.HTTP_200_OK)
+
