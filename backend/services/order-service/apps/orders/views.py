@@ -36,6 +36,24 @@ from apps.cart.views import get_or_create_cart, get_current_user_id
 logger = logging.getLogger(__name__)
 
 
+def _is_order_authorized(request, order: Order) -> bool:
+    if has_valid_internal_key(request):
+        return True
+    try:
+        if IsAdminOrStaffUser().has_permission(request, None):
+            return True
+    except Exception:
+        pass
+    user_id = get_current_user_id(request)
+    if user_id and order.user_id == user_id:
+        return True
+    token = request.headers.get('X-Order-Token') or request.query_params.get('token') or ''
+    expected_token = order.guest_access_token or ''
+    if expected_token and token and hmac.compare_digest(token, expected_token):
+        return True
+    return False
+
+
 class HealthCheckView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -197,6 +215,12 @@ class InternalOrderStatusUpdateView(APIView):
         old_status = order.status
         old_payment_status = order.payment_status
 
+        if old_status == 'CANCELLED':
+            return Response(
+                {"error": {"code": "ORDER_ALREADY_CANCELLED", "message": "Cannot update status of a cancelled order."}},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         if 'status' in data:
             order.status = data['status']
         if 'payment_status' in data:
@@ -216,7 +240,13 @@ class InternalOrderStatusUpdateView(APIView):
         # On successful payment, confirm stock deduction, provision delivery shipment, and dispatch customer notification
         if order.payment_status == 'PAID' and old_payment_status != 'PAID':
             if order.stock_reservation_id:
-                ProductServiceClient.confirm_stock(str(order.stock_reservation_id))
+                if not ProductServiceClient.confirm_stock(str(order.stock_reservation_id)):
+                    order.payment_status = old_payment_status
+                    order.save(update_fields=['payment_status', 'updated_at'])
+                    return Response(
+                        {"error": {"code": "STOCK_CONFIRM_FAILED", "message": "Failed to confirm reserved stock for order."}},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
             
             from apps.orders.fulfillment import FulfillmentService
             FulfillmentService.create_shipment_for_order(order)
@@ -255,9 +285,7 @@ class OrderDetailDeliveryView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        user_id = get_current_user_id(request)
-        token = request.headers.get('X-Order-Token') or request.query_params.get('token')
-        if not (user_id and order.user_id == user_id) and token != order.guest_access_token:
+        if not _is_order_authorized(request, order):
             return Response(
                 {"error": {"code": "FORBIDDEN", "message": "Access denied to order delivery information."}},
                 status=status.HTTP_403_FORBIDDEN
@@ -452,6 +480,12 @@ class AdminOrderStatusUpdateView(APIView):
         old_status = order.status
         old_payment = order.payment_status
 
+        if old_status == 'CANCELLED' and data.get('payment_status') == 'PAID':
+            return Response(
+                {"error": {"code": "ORDER_ALREADY_CANCELLED", "message": "Cannot mark cancelled order as PAID."}},
+                status=status.HTTP_400_BAD_REQUEST
+            )
+
         if 'status' in data:
             order.status = data['status']
         if 'payment_status' in data:
@@ -470,7 +504,13 @@ class AdminOrderStatusUpdateView(APIView):
 
         if order.payment_status == 'PAID' and old_payment != 'PAID':
             if order.stock_reservation_id:
-                ProductServiceClient.confirm_stock(str(order.stock_reservation_id))
+                if not ProductServiceClient.confirm_stock(str(order.stock_reservation_id)):
+                    order.payment_status = old_payment
+                    order.save(update_fields=['payment_status', 'updated_at'])
+                    return Response(
+                        {"error": {"code": "STOCK_CONFIRM_FAILED", "message": "Failed to confirm reserved stock for order."}},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
             from apps.orders.fulfillment import FulfillmentService
             FulfillmentService.create_shipment_for_order(order)
             NotificationServiceClient.send_order_confirmation(order)

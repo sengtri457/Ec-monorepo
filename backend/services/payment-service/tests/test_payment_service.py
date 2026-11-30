@@ -278,3 +278,41 @@ class TestPaymentService:
         )
         res = api_client.post('/internal/payments/callback/', {"md5": "cb_sec_test"}, format='json')
         assert res.status_code == status.HTTP_403_FORBIDDEN
+
+    @patch('apps.payments.client.OrderServiceClient.get_order_summary')
+    def test_create_payment_rejects_cancelled_order(self, mock_summary, api_client):
+        order_uuid = str(uuid.uuid4())
+        mock_summary.return_value = {
+            "id": order_uuid,
+            "order_number": "CLO-20261130-CANC",
+            "user_id": None,
+            "guest_access_token": "tok-canc",
+            "total_usd": "45.00",
+            "total_khr": 184500,
+            "payment_status": "UNPAID",
+            "status": "CANCELLED",
+        }
+        res = api_client.post('/api/v1/payments/', {
+            "order_id": order_uuid,
+            "payment_method": "KHQR",
+            "amount_usd": "45.00",
+        }, format='json', HTTP_X_ORDER_TOKEN="tok-canc")
+        assert res.status_code == status.HTTP_400_BAD_REQUEST
+
+    @patch('apps.payments.client.OrderServiceClient.get_order_summary')
+    def test_payment_order_by_uuid_authorizes_before_404(self, mock_summary, api_client):
+        order_uuid = str(uuid.uuid4())
+        mock_summary.return_value = {
+            "id": order_uuid,
+            "order_number": "CLO-20261130-ENUM",
+            "user_id": 999,
+            "guest_access_token": "tok-secret",
+            "total_usd": "45.00",
+            "total_khr": 184500,
+            "payment_status": "UNPAID",
+            "status": "PENDING",
+        }
+        # Caller does not present matching token or user_id; should be rejected with 403, not 404
+        res = api_client.get(f'/api/v1/payments/order/{order_uuid}/')
+        assert res.status_code == status.HTTP_403_FORBIDDEN
+

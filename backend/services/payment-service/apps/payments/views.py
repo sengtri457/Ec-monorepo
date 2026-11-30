@@ -122,6 +122,13 @@ class PaymentCreateView(APIView):
         if not _matches_order_summary(request, order_summary):
             raise PermissionDenied("Valid order authorization is required to initiate payment.")
 
+        order_status = (order_summary.get('status') or '').upper()
+        if order_status in ('CANCELLED', 'DELIVERED', 'REFUNDED'):
+            return Response(
+                {"error": {"code": "INVALID_ORDER_STATUS", "message": f"Cannot initiate payment for order with status '{order_status}'."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         if order_summary.get('payment_status') == 'PAID':
             return Response(
                 {"error": {"code": "ALREADY_PAID", "message": "Order is already paid."}},
@@ -216,15 +223,15 @@ class PaymentOrderByUUIDView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def get(self, request, order_id):
-        payment = Payment.objects.filter(order_id=order_id).first()
-        if not payment:
-            return Response({"error": "Payment for specified order not found."}, status=status.HTTP_404_NOT_FOUND)
         auth_state = _authorize_payment_order(request, str(order_id))
         if isinstance(auth_state, dict) and auth_state.get("_unavailable"):
             return Response(
                 {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to verify order ownership."}},
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
+        payment = Payment.objects.filter(order_id=order_id).first()
+        if not payment:
+            return Response({"error": "Payment for specified order not found."}, status=status.HTTP_404_NOT_FOUND)
         return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_200_OK)
 
 

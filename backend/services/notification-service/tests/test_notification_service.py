@@ -138,3 +138,28 @@ class TestNotificationService:
         staff_results = staff_list.json()['results'] if 'results' in staff_list.json() else staff_list.json()
         assert len(staff_results) == 1
         assert staff_results[0]['id'] == str(n_user20.id)
+
+    def test_notification_list_empty_when_token_lacks_user_id(self, api_client):
+        # Guest notification created without user_id
+        Notification.objects.create(
+            user_id=None,
+            channel="EMAIL",
+            recipient="guest@example.com",
+            subject="Guest Confirmation",
+            message="Secret guest confirmation message",
+            status="SENT",
+        )
+        secret = getattr(settings, 'JWT_SECRET_KEY', settings.SECRET_KEY)
+        no_uid_token = jwt.encode(
+            {"email": "anonymous@example.com", "token_type": "access"},
+            secret,
+            algorithm="HS256",
+        )
+        res = api_client.get(
+            '/api/v1/notifications/',
+            HTTP_AUTHORIZATION=f"Bearer {no_uid_token}",
+        )
+        assert res.status_code == status.HTTP_200_OK
+        results = res.json()['results'] if 'results' in res.json() else res.json()
+        assert results == []
+

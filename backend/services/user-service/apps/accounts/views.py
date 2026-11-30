@@ -244,6 +244,11 @@ class GoogleAuthView(APIView):
         last_name = " ".join(name_parts[1:]) if len(name_parts) > 1 else ""
 
         user = User.objects.filter(email=email).first()
+        if user and not user.is_active:
+            return Response(
+                {"error": "Account is disabled."},
+                status=status.HTTP_403_FORBIDDEN
+            )
         is_new = False
         if not user:
             username = email.split('@')[0].replace('.', '_').replace('-', '_')

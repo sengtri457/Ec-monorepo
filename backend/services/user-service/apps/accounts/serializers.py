@@ -46,6 +46,8 @@ class RefreshTokenSerializer(serializers.Serializer):
             user = User.objects.get(id=user_id)
         except User.DoesNotExist:
             raise serializers.ValidationError("User associated with token no longer exists.")
+        if not user.is_active:
+            raise serializers.ValidationError({"error": "Account is disabled."})
         attrs['user'] = user
         return attrs
 
