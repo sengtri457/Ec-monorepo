@@ -45,7 +45,9 @@ class TestUserService:
             "username": "newuser",
             "password": "strongpassword123",
             "phone": "+85598765432",
-            "telegram": "@newuser"
+            "telegram": "@newuser",
+            "first_name": "Sokha",
+            "last_name": "Chan"
         }
         response = api_client.post('/api/v1/auth/register/', payload, format='json')
         assert response.status_code == status.HTTP_201_CREATED
@@ -54,7 +56,11 @@ class TestUserService:
         assert "access" in data["tokens"]
         assert "refresh" in data["tokens"]
         assert data["user"]["email"] == "newuser@example.com"
-        assert User.objects.filter(email="newuser@example.com").exists()
+        assert data["user"]["first_name"] == "Sokha"
+        assert data["user"]["last_name"] == "Chan"
+        user = User.objects.get(email="newuser@example.com")
+        assert user.first_name == "Sokha"
+        assert user.last_name == "Chan"
 
     def test_user_registration_duplicate_email_fails(self, api_client, create_user):
         create_user(email="duplicate@example.com", username="user1")

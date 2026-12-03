@@ -67,10 +67,9 @@ export default function AdminProductsPage() {
 
   const departmentTabs = [
     { id: "ALL", label: "All Departments" },
-    { id: "men", label: "Men" },
-    { id: "women", label: "Women" },
-    { id: "kids", label: "Kids" },
-    { id: "unisex", label: "Unisex" },
+    { id: "clothes", label: "Clothes" },
+    { id: "shoes", label: "Shoes" },
+    { id: "accessories", label: "Accessories" },
   ];
 
   return (

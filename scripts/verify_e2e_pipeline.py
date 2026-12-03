@@ -20,14 +20,22 @@ def run_test():
     assert cat_res.status_code == 200
     products = cat_res.json()['results']
     assert len(products) > 0
-    product_1 = products[0]
-    print(f'Found {len(products)} products. First product: {product_1["title"]} (ID: {product_1["id"]})')
-
-    detail_res = requests.get(f'{GATEWAY}/catalog/products/{product_1["id"]}/')
-    assert detail_res.status_code == 200
-    detail = detail_res.json()
-    variant = detail['variants'][0]
-    print(f'Selected Variant: SKU={variant["sku"]}, Size={variant["size"]}, Price=${variant["price"]}')
+    product_1 = None
+    variant = None
+    for candidate in products:
+        detail_res = requests.get(f'{GATEWAY}/catalog/products/{candidate["id"]}/')
+        assert detail_res.status_code == 200
+        detail = detail_res.json()
+        for v in detail.get('variants', []):
+            if int(v.get('stock', 0)) >= 2 and float(v['price']) < 100.0:
+                product_1 = candidate
+                variant = v
+                break
+        if variant:
+            break
+    assert product_1 and variant, 'No in-stock variant (< $100 with stock >= 2) found for E2E test'
+    print(f'Found {len(products)} products. Selected: {product_1["title"]} (ID: {product_1["id"]})')
+    print(f'Selected Variant: SKU={variant["sku"]}, Size={variant["size"]}, Price=${variant["price"]}, Stock={variant["stock"]}')
 
     print('\n=== 3. TEST ORDER CHECKOUT ===')
     checkout_payload = {

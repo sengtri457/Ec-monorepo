@@ -5,6 +5,12 @@ const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../.."),
   transpilePackages: ["@ec/map-basemap"],
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "**" },
+      { protocol: "http", hostname: "localhost" },
+    ],
+  },
   env: {
     NEXT_PUBLIC_BAKONG_ACCOUNT_ID:
       process.env.NEXT_PUBLIC_BAKONG_ACCOUNT_ID ||

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, Suspense } from "react";
+import React, { useState, useEffect, useCallback, useRef, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -122,6 +122,8 @@ function DispatchContent() {
   const [showOrdersDock, setShowOrdersDock] = useState(false);
   const [filterType, setFilterType] = useState<"ALL" | "SCOOTER" | "VAN">("ALL");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const handledQueryOrderRef = useRef<string | null>(null);
 
   // Load real pending orders to assign
   const loadPending = useCallback(async () => {
@@ -149,16 +151,17 @@ function DispatchContent() {
     loadPending();
   }, [loadPending]);
 
-  // If orderNumber is provided in query params, find or assign
+  // If orderNumber is provided in query params, initialize courier/dock selection once per queryOrder
   useEffect(() => {
-    if (queryOrder) {
-      const existing = couriers.find((c) => c.assignedOrderNumber === queryOrder);
-      if (existing) {
-        setSelectedCourierId(existing.courierId);
-      } else {
-        // Open dock to assign this order
-        setShowOrdersDock(true);
-      }
+    if (!queryOrder || handledQueryOrderRef.current === queryOrder) {
+      return;
+    }
+    handledQueryOrderRef.current = queryOrder;
+    const existing = couriers.find((c) => c.assignedOrderNumber === queryOrder);
+    if (existing) {
+      setSelectedCourierId(existing.courierId);
+    } else {
+      setShowOrdersDock(true);
     }
   }, [queryOrder, couriers]);
 
@@ -216,21 +219,12 @@ function DispatchContent() {
       setTimeout(() => setToastMessage(null), 4000);
     } catch (err: unknown) {
       console.error("Failed to dispatch order:", err);
-      // Still update local UI for seamless admin experience
-      setCouriers((prev) =>
-        prev.map((c) =>
-          c.courierId === courierId
-            ? {
-                ...c,
-                assignedOrderNumber: orderNum,
-                assignedCustomer: "Customer Delivery",
-                destinationAddress: "Phnom Penh Destination",
-              }
-            : c
-        )
-      );
-      setToastMessage(`Dispatched #${orderNum} to ${courierId}`);
-      setTimeout(() => setToastMessage(null), 4000);
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : `Failed to dispatch #${orderNum} to ${courierId}.`;
+      setErrorMessage(message);
+      setTimeout(() => setErrorMessage(null), 5000);
     }
   };
 
@@ -258,6 +252,12 @@ function DispatchContent() {
       setTimeout(() => setToastMessage(null), 4000);
     } catch (err: unknown) {
       console.error("Failed to mark delivered:", err);
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : `Failed to mark #${orderNum} as delivered.`;
+      setErrorMessage(message);
+      setTimeout(() => setErrorMessage(null), 5000);
     }
   };
 
@@ -320,6 +320,22 @@ function DispatchContent() {
           </button>
         </div>
       </div>
+
+      {/* Error Notification */}
+      {errorMessage && (
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-800 flex items-center justify-between shadow-xs"
+        >
+          <span className="font-semibold">{errorMessage}</span>
+          <button
+            onClick={() => setErrorMessage(null)}
+            className="text-red-700 hover:text-red-900 font-semibold"
+          >
+            &times;
+          </button>
+        </div>
+      )}
 
       {/* Toast Notification */}
       {toastMessage && (

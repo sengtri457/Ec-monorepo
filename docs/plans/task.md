@@ -54,3 +54,17 @@
 | Task 52 | Create Package READMEs (map-basemap, types, typescript-config, py-common) | Complete |
 | Task 53 | Create Microservice READMEs (user, product, order, payment, notification) | Complete |
 | Task 54 | Full Verification Suite, Commit, Push & Create PR to development | Complete |
+| Task 55 | Create QA Branch (`qa/full-system-audit`), QA Execution Plan & Register Tasks | Complete |
+| Task 56 | Gate 1: Static, Lint, Production Build, Migration Drift & Config Security Audit | Complete |
+| Task 57 | Gate 2A: Execute Baseline Backend (`pytest`) & Frontend (`vitest`) Suites | Complete |
+| Task 58 | Gate 2B: Coverage Gap Audit & Add Missing Automated Regression Tests | Complete |
+| Task 59 | Gate 3: Boot Docker Compose Full Stack & Execute Live + Adversarial API QA | Complete |
+| Task 60 | Gate 4: Browser E2E, MapLibre & Visual/UX Audit (`apps/web` & `apps/admin`) | Complete |
+| Task 61 | Compile Senior QA/QC Sign-Off Report & Final Verification | Complete |
+| Task 62 | Fix Admin Product Taxonomy Alignment (`QA-BUG-001`) | Complete |
+| Task 63 | Fix KhqrModal Verification Error Handling & Web Remote Images (`QA-BUG-002`, `003`) | Complete |
+| Task 64 | Fix HTTP 204 API Client Parsing & Order Lookup Fallback (`QA-BUG-004`, `010`) | Complete |
+| Task 65 | Fix Order Service Cancelled Revival & COD Stock Guard (`QA-BUG-005`, `006`) | Complete |
+| Task 66 | Fix Payment KHQR Validation & Registration Name Fields (`QA-BUG-007`, `008`) | Complete |
+| Task 67 | Fix CI Typecheck, Dispatch UX, E2E Scripts, py-common & Dockerfiles (`QA-BUG-009`, `011`-`013`, `016`) | Complete |
+| Task 68 | Full Re-Verification (Gates 1-4), Browser CORS/Contrast Fixes, Update QA Report & Commit | Complete |

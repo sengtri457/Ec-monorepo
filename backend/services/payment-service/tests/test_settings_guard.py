@@ -14,3 +14,17 @@ def test_settings_uses_sqlite_during_pytest_even_with_postgres_env(monkeypatch):
     finally:
         monkeypatch.undo()
         importlib.reload(settings_module)
+
+
+def test_cors_preflight_allows_x_order_token_header():
+    from django.test import Client
+    client = Client()
+    res = client.options(
+        "/api/v1/payments/",
+        HTTP_ORIGIN="http://localhost:3000",
+        HTTP_ACCESS_CONTROL_REQUEST_METHOD="POST",
+        HTTP_ACCESS_CONTROL_REQUEST_HEADERS="content-type,authorization,x-order-token",
+    )
+    assert res.status_code == 200
+    allow_headers = res.headers.get("Access-Control-Allow-Headers", "").lower()
+    assert "x-order-token" in allow_headers

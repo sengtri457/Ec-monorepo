@@ -28,11 +28,20 @@ def run_test():
     assert cat_res.status_code == 200
     products = cat_res.json()["results"]
     assert len(products) > 0
-    p = products[0]
-    detail_res = requests.get(f"{GATEWAY}/catalog/products/{p['id']}/", timeout=5)
-    assert detail_res.status_code == 200
-    variant = detail_res.json()["variants"][0]
-    print(f"Selected Product: {p['title']} (SKU: {variant['sku']}) - ${variant['price']} USD")
+    p = None
+    variant = None
+    for candidate in products:
+        detail_res = requests.get(f"{GATEWAY}/catalog/products/{candidate['id']}/", timeout=5)
+        assert detail_res.status_code == 200
+        for v in detail_res.json().get("variants", []):
+            if int(v.get("stock", 0)) >= 1:
+                p = candidate
+                variant = v
+                break
+        if variant:
+            break
+    assert p and variant, "No in-stock variant found for delivery pipeline verification"
+    print(f"Selected Product: {p['title']} (SKU: {variant['sku']}) - ${variant['price']} USD (Stock: {variant['stock']})")
 
     # 3. Checkout Order (Phnom Penh Express with Chamkarmon District)
     print("\n--- 3. Checking out Order with Phnom Penh Express ---")
