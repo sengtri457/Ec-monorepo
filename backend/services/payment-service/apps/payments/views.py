@@ -1,7 +1,7 @@
 import hmac
 import logging
 import os
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 import jwt
 from django.conf import settings
 from django.db import connection, transaction
@@ -353,8 +353,19 @@ class KHQRGenerateView(APIView):
         currency = request.data.get('currency', 'USD').upper()
         bill_number = request.data.get('bill_number', 'TEST-BILL')
 
-        if not amount:
+        if amount is None or str(amount).strip() == '':
             return Response({'error': 'Amount is required.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        try:
+            parsed_amount = Decimal(str(amount))
+        except (InvalidOperation, ValueError, TypeError):
+            return Response({'error': 'Invalid amount format.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if not parsed_amount.is_finite() or parsed_amount <= 0:
+            return Response({'error': 'Amount must be greater than zero.'}, status=status.HTTP_400_BAD_REQUEST)
+
+        if currency not in ('USD', 'KHR'):
+            return Response({'error': 'Unsupported currency. Use USD or KHR.'}, status=status.HTTP_400_BAD_REQUEST)
 
         bakong_account = getattr(settings, 'BAKONG_ACCOUNT_ID', 'clothes@abaa')
         merchant_name = getattr(settings, 'BAKONG_MERCHANT_NAME', 'Clothes Apparel Co')
@@ -364,7 +375,7 @@ class KHQRGenerateView(APIView):
             bakong_account_id=bakong_account,
             merchant_name=merchant_name,
             merchant_city=merchant_city,
-            amount=Decimal(str(amount)),
+            amount=parsed_amount,
             currency=currency,
             bill_number=bill_number,
             store_label=merchant_name

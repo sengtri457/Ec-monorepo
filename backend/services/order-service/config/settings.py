@@ -5,6 +5,7 @@ import os
 import sys
 from pathlib import Path
 from decimal import Decimal
+from corsheaders.defaults import default_headers
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 is_test = 'test' in sys.argv or 'pytest' in sys.modules or os.environ.get('TESTING') == 'True'
@@ -126,6 +127,7 @@ CORS_ALLOWED_ORIGINS = [
     ).split(',') if o.strip()
 ]
 CORS_ALLOW_CREDENTIALS = True
+CORS_ALLOW_HEADERS = [*default_headers, 'x-order-token', 'x-session-key', 'x-rider-token']
 
 REST_FRAMEWORK = {
     'DEFAULT_RENDERER_CLASSES': (

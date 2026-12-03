@@ -198,3 +198,29 @@ class TestAdminOrders:
     def test_admin_orders_invalid_pagination_returns_400(self, api_client):
         res = api_client.get('/api/v1/orders/admin/?limit=abc')
         assert res.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_admin_rejects_updating_cancelled_order_status(self, api_client, shipping_method):
+        order = Order.objects.create(
+            order_number="ORD-TEST-CANCEL-1",
+            customer_name="Cancelled Order",
+            customer_email="cancel@example.com",
+            customer_phone="012555666",
+            city_province="Phnom Penh",
+            street_address="St 310",
+            shipping_method=shipping_method,
+            subtotal=Decimal("40.00"),
+            shipping_cost=Decimal("2.50"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("42.50"),
+            status="CANCELLED",
+            payment_status="UNPAID",
+        )
+        res = api_client.patch(
+            f'/api/v1/orders/admin/{order.order_number}/status/',
+            {"status": "PROCESSING"},
+            format='json',
+        )
+        assert res.status_code == status.HTTP_400_BAD_REQUEST
+        assert res.data['error']['code'] == 'ORDER_ALREADY_CANCELLED'
+        order.refresh_from_db()
+        assert order.status == "CANCELLED"

@@ -28,6 +28,6 @@ def generate_jwt_tokens(user_id: Any, email: str, username: str, secret_key: str
 def decode_jwt_token(token: str, secret_key: str, expected_type: str = 'access') -> Dict[str, Any]:
     payload = jwt.decode(token, secret_key, algorithms=['HS256'])
     token_type = payload.get('token_type')
-    if token_type and token_type != expected_type:
+    if token_type != expected_type:
         raise ValueError(f"Invalid token type: expected {expected_type}, received {token_type}")
     return payload

@@ -7,18 +7,26 @@ def test_api():
     with urllib.request.urlopen(req) as resp:
         data = json.loads(resp.read().decode('utf-8'))
         print(f"Total Products: {data.get('count')}")
-        first_summary = data['results'][0]
-        print(f"Sample Product Summary: ID={first_summary['id']}, Title={first_summary['title']}, Price=${first_summary['price']}")
+        products = data.get('results', [])
+        assert products, "No products found in catalog"
 
-    # Get product detail
-    detail_req = urllib.request.Request(f"http://localhost/api/v1/catalog/products/{first_summary['slug']}/")
-    with urllib.request.urlopen(detail_req) as resp:
-        detail_data = json.loads(resp.read().decode('utf-8'))
-        variants = detail_data.get('variants', [])
-        print(f"Product Detail: {detail_data['title']} | Variants count: {len(variants)}")
-        first_variant = variants[0] if variants else None
+    detail_data = None
+    first_variant = None
+    for summary in products:
+        detail_req = urllib.request.Request(f"http://localhost/api/v1/catalog/products/{summary['slug']}/")
+        with urllib.request.urlopen(detail_req) as resp:
+            candidate_detail = json.loads(resp.read().decode('utf-8'))
+        for v in candidate_detail.get('variants', []):
+            if int(v.get('stock', 0)) >= 2:
+                detail_data = candidate_detail
+                first_variant = v
+                break
         if first_variant:
-            print(f"Sample Variant: ID={first_variant['id']}, SKU={first_variant['sku']}, Stock={first_variant['stock']}")
+            break
+
+    assert first_variant and detail_data, "No in-stock variant with stock >= 2 found"
+    print(f"Product Detail: {detail_data['title']} | Variants count: {len(detail_data.get('variants', []))}")
+    print(f"Sample Variant: ID={first_variant['id']}, SKU={first_variant['sku']}, Stock={first_variant['stock']}")
 
     import time
     ts = int(time.time())
