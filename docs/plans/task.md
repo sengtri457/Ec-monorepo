@@ -68,3 +68,17 @@
 | Task 66 | Fix Payment KHQR Validation & Registration Name Fields (`QA-BUG-007`, `008`) | Complete |
 | Task 67 | Fix CI Typecheck, Dispatch UX, E2E Scripts, py-common & Dockerfiles (`QA-BUG-009`, `011`-`013`, `016`) | Complete |
 | Task 68 | Full Re-Verification (Gates 1-4), Browser CORS/Contrast Fixes, Update QA Report & Commit | Complete |
+| Task 69 | Wave 1: `user-service` Change Password & Password Reset Token Flow | Pending |
+| Task 70 | Wave 1: `notification-service` Idempotency Key & Lifecycle Templates | Pending |
+| Task 71 | Wave 1: `payment-service` Bakong NBC OpenAPI & Card Gateway Adapters | Pending |
+| Task 72 | Wave 1: `payment-service` Internal Refund API & Order Client | Pending |
+| Task 73 | Wave 1: `order-service` Transactional Outbox & K8s CronJob Processor | Pending |
+| Task 74 | Wave 1: `order-service` Customer Self-Cancel Endpoint | Pending |
+| Task 75 | Wave 1: `order-service` Returns / RMA Workflow | Pending |
+| Task 76 | Wave 1: `order-service` Persistent Courier, Dispatch Assignment & POD | Pending |
+| Task 77 | Wave 2: `apps/web` API Client Contracts for Auth, Cancel, RMA & Card | Pending |
+| Task 78 | Wave 2: `apps/web` Real Change Password & Forgot/Reset Password Screens | Pending |
+| Task 79 | Wave 2: `apps/web` Remove Offline Checkout Fallback & Unlock Guest Checkout | Pending |
+| Task 80 | Wave 2: `apps/web` Customer Cancel, Return Request & Rider POD UI | Pending |
+| Task 81 | Wave 2: `apps/admin` Live Courier Dispatch & Returns/RMA Queue | Pending |
+| Task 82 | Full Cross-Stack Verification (Gates 1-4) & Live Browser E2E | Pending |
