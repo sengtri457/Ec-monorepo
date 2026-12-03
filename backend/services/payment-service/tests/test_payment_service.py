@@ -316,3 +316,28 @@ class TestPaymentService:
         res = api_client.get(f'/api/v1/payments/order/{order_uuid}/')
         assert res.status_code == status.HTTP_403_FORBIDDEN
 
+    def test_khqr_generate_rejects_invalid_and_non_positive_amounts(self, api_client):
+        res_bad = api_client.post('/api/v1/payments/khqr/generate/', {
+            "amount": "abc",
+            "currency": "USD",
+        }, format='json')
+        assert res_bad.status_code == status.HTTP_400_BAD_REQUEST
+
+        res_neg = api_client.post('/api/v1/payments/khqr/generate/', {
+            "amount": "-10",
+            "currency": "USD",
+        }, format='json')
+        assert res_neg.status_code == status.HTTP_400_BAD_REQUEST
+
+        res_zero = api_client.post('/api/v1/payments/khqr/generate/', {
+            "amount": "0",
+            "currency": "USD",
+        }, format='json')
+        assert res_zero.status_code == status.HTTP_400_BAD_REQUEST
+
+        res_curr = api_client.post('/api/v1/payments/khqr/generate/', {
+            "amount": "10",
+            "currency": "EUR",
+        }, format='json')
+        assert res_curr.status_code == status.HTTP_400_BAD_REQUEST
+

@@ -456,3 +456,39 @@ class TestOrderService:
         assert order.payment_status == 'UNPAID'
         assert not hasattr(order, 'shipment') or order.shipment is None
 
+    @patch('apps.orders.client.ProductServiceClient.release_stock')
+    @patch('apps.orders.client.ProductServiceClient.confirm_stock')
+    @patch('apps.orders.client.ProductServiceClient.reserve_stock')
+    def test_checkout_cod_fails_when_confirm_stock_fails(self, mock_reserve, mock_confirm, mock_release, api_client, shipping_method):
+        res_id = "11111111-2222-3333-4444-555555555559"
+        mock_reserve.return_value = {
+            "id": res_id,
+            "status": "PENDING",
+            "items": [{
+                "variant_id": 10,
+                "sku": "JEANS-BLU-32",
+                "product_title": "Denim Jeans",
+                "size": "32",
+                "color": "Blue",
+                "unit_price": "40.00",
+                "quantity": 1,
+            }],
+        }
+        mock_confirm.return_value = False
+        payload = {
+            "name": "COD Fail Customer",
+            "email": "codfail@example.com",
+            "phone": "012345678",
+            "city_province": "Phnom Penh",
+            "street_address": "Street 10",
+            "shipping_method": "phnom_penh_express",
+            "payment_method": "COD",
+            "items": [{"variant_id": 10, "quantity": 1, "unit_price": "40.00"}],
+        }
+        res = api_client.post('/api/v1/orders/checkout/', payload, format='json')
+        assert res.status_code == status.HTTP_400_BAD_REQUEST
+        assert res.data['error']['code'] == 'STOCK_CONFIRM_FAILED'
+        mock_confirm.assert_called_once_with(res_id)
+        mock_release.assert_called_once_with(res_id)
+        assert not Order.objects.filter(customer_email="codfail@example.com").exists()
+

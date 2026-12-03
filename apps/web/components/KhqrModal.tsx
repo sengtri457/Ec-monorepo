@@ -31,10 +31,12 @@ export default function KhqrModal({
   const [secondsRemaining, setSecondsRemaining] = useState(300); // 5 minutes
   const [isPaid, setIsPaid] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const handleSimulatePayment = async () => {
     if (!paymentId || isSimulating) return;
     setIsSimulating(true);
+    setVerifyError(null);
     try {
       await verifyPayment(paymentId, orderToken);
       setIsPaid(true);
@@ -43,11 +45,11 @@ export default function KhqrModal({
         onSuccess(orderNumber);
       }, 1200);
     } catch (err) {
-      console.warn("Payment simulation fallback:", err);
-      setIsPaid(true);
-      setTimeout(() => {
-        onSuccess(orderNumber);
-      }, 1200);
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Payment verification failed. Please scan the QR code or try again.";
+      setVerifyError(msg);
     } finally {
       setIsSimulating(false);
     }
@@ -200,12 +202,20 @@ export default function KhqrModal({
                   </p>
 
                   {/* Dev / Test Mode: Instant Payment Simulator */}
+                  {verifyError && (
+                    <div
+                      role="alert"
+                      className="rounded border border-ctrl-red/40 bg-ctrl-red/10 px-3 py-2 text-[11px] font-medium text-ctrl-red"
+                    >
+                      {verifyError}
+                    </div>
+                  )}
                   <div className="pt-2">
                     <button
                       type="button"
                       disabled={isSimulating}
                       onClick={handleSimulatePayment}
-                      className="w-full py-2.5 px-3 bg-forest hover:bg-forest/90 disabled:opacity-50 text-paper font-semibold text-xs uppercase tracking-wider rounded transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                      className="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-xs uppercase tracking-wider rounded transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
                     >
                       {isSimulating ? (
                         <span>Simulating NBC Clearing...</span>

@@ -43,8 +43,8 @@ export function ProductForm({
   const [categoryId, setCategoryId] = useState<number | string>(
     initialData?.category_id || initialData?.category?.id || 1
   );
-  const [department, setDepartment] = useState(initialData?.department || "men");
-  const [audience, setAudience] = useState(initialData?.audience || "adult");
+  const [department, setDepartment] = useState(initialData?.department || "clothes");
+  const [audience, setAudience] = useState(initialData?.audience || "all");
   const [subcategory, setSubcategory] = useState(initialData?.subcategory || "tops");
   const [fabric, setFabric] = useState(initialData?.fabric || "100% Cotton");
   const [isActive, setIsActive] = useState(
@@ -301,10 +301,10 @@ export function ProductForm({
               onChange={(e) => setDepartment(e.target.value)}
               className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden cursor-pointer"
             >
-              <option value="men">Men</option>
-              <option value="women">Women</option>
-              <option value="kids">Kids</option>
-              <option value="unisex">Unisex</option>
+              <option value="clothes">Clothes</option>
+              <option value="shoes">Shoes</option>
+              <option value="accessories">Accessories</option>
+              <option value="all">All Departments</option>
             </select>
           </div>
 
@@ -317,10 +317,11 @@ export function ProductForm({
               onChange={(e) => setAudience(e.target.value)}
               className="w-full rounded-lg border border-neutral-200 bg-white px-3 py-2 text-xs text-neutral-900 focus:border-neutral-900 focus:outline-hidden cursor-pointer"
             >
-              <option value="adult">Adult</option>
-              <option value="youth">Youth</option>
-              <option value="toddler">Toddler</option>
-              <option value="all">All</option>
+              <option value="all">All Audiences</option>
+              <option value="men">Men</option>
+              <option value="women">Women</option>
+              <option value="kids">Kids</option>
+              <option value="unisex">Unisex</option>
             </select>
           </div>
 

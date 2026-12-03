@@ -26,11 +26,6 @@ export function getOrderById(id: string): Order | undefined {
     return lastOrder;
   }
 
-  // If there is only one order saved or if requested reference begins with ORD-
-  if (lastOrder && !found) {
-    return lastOrder;
-  }
-
   return undefined;
 }
 

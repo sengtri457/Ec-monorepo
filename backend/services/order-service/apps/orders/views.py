@@ -130,7 +130,13 @@ class CheckoutView(APIView):
         pay_method = customer_data.get('payment_method', 'KHQR').upper()
         if pay_method == 'COD':
             if order.stock_reservation_id:
-                ProductServiceClient.confirm_stock(str(order.stock_reservation_id))
+                if not ProductServiceClient.confirm_stock(str(order.stock_reservation_id)):
+                    ProductServiceClient.release_stock(str(order.stock_reservation_id))
+                    order.delete()
+                    return Response(
+                        {"error": {"code": "STOCK_CONFIRM_FAILED", "message": "Failed to confirm reserved stock for COD order."}},
+                        status=status.HTTP_400_BAD_REQUEST
+                    )
             from apps.orders.fulfillment import FulfillmentService
             FulfillmentService.create_shipment_for_order(order, payment_method='COD')
             order.refresh_from_db()
@@ -480,9 +486,9 @@ class AdminOrderStatusUpdateView(APIView):
         old_status = order.status
         old_payment = order.payment_status
 
-        if old_status == 'CANCELLED' and data.get('payment_status') == 'PAID':
+        if old_status == 'CANCELLED':
             return Response(
-                {"error": {"code": "ORDER_ALREADY_CANCELLED", "message": "Cannot mark cancelled order as PAID."}},
+                {"error": {"code": "ORDER_ALREADY_CANCELLED", "message": "Cannot modify an already cancelled order."}},
                 status=status.HTTP_400_BAD_REQUEST
             )
 
