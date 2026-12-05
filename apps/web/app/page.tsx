@@ -3,6 +3,8 @@ import Link from "next/link";
 import { fetchCatalogProducts } from "@/lib/api";
 import ClothingRack from "@/components/ClothingRack";
 import PiecesList from "@/components/PiecesList";
+import JsonLd from "@/components/JsonLd";
+import { buildOrganizationJsonLd, buildWebSiteJsonLd } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +15,8 @@ export default async function Home() {
 
   return (
     <div className="flex flex-col">
+      <JsonLd data={buildOrganizationJsonLd()} />
+      <JsonLd data={buildWebSiteJsonLd()} />
       <ClothingRack products={pieces} />
 
       <section className="border-t border-b border-border bg-paper py-5 px-4 sm:px-6 lg:px-8">

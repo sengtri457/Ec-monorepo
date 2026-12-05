@@ -1,13 +1,72 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { fetchCatalogProducts } from "@/lib/api";
 import CatalogClient from "@/components/CatalogClient";
+import { SITE_NAME } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const metadata = {
-  title: "All Products — Clothes™ Cambodia",
-  description: "Browse our complete collection of essentials, knitwear, footwear, and accessories with nationwide Cambodia delivery.",
+const AUDIENCE_LABELS: Record<string, string> = {
+  men: "Men's",
+  women: "Women's",
+  kids: "Kids'",
+  unisex: "Unisex",
 };
+
+const DEPT_LABELS: Record<string, string> = {
+  clothes: "Clothing",
+  shoes: "Shoes & Trainers",
+  accessories: "Accessories",
+};
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams?: Promise<{ audience?: string; dept?: string }>;
+}): Promise<Metadata> {
+  const resolved = searchParams ? await searchParams : {};
+  const audienceLabel = resolved.audience
+    ? AUDIENCE_LABELS[resolved.audience.toLowerCase()]
+    : undefined;
+  const deptLabel = resolved.dept
+    ? DEPT_LABELS[resolved.dept.toLowerCase()]
+    : undefined;
+
+  const heading = [audienceLabel, deptLabel].filter(Boolean).join(" ") || "All Products";
+  const description =
+    heading === "All Products"
+      ? "Browse our complete collection of essentials, knitwear, footwear, and accessories with nationwide Cambodia delivery."
+      : `Shop ${heading} essentials from ${SITE_NAME} with express Phnom Penh and nationwide Cambodia delivery.`;
+
+  return {
+    title: heading,
+    description,
+    alternates: {
+      canonical: "/catalog",
+    },
+    openGraph: {
+      type: "website",
+      url: "/catalog",
+      siteName: SITE_NAME,
+      title: `${heading} | ${SITE_NAME}`,
+      description,
+      images: [
+        {
+          url: "/opengraph-image",
+          width: 1200,
+          height: 630,
+          alt: `${heading} — ${SITE_NAME}`,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${heading} | ${SITE_NAME}`,
+      description,
+      images: ["/opengraph-image"],
+    },
+  };
+}
 
 export default async function CatalogPage() {
   // Fetch live catalog items strictly from Django microservice

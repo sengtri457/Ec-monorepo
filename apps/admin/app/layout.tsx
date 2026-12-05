@@ -5,6 +5,10 @@ import { Providers } from "@/components/Providers";
 export const metadata: Metadata = {
   title: "Clothes EC - Admin Dashboard",
   description: "Administrative console for managing stock inventory, orders and products.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 export default function RootLayout({

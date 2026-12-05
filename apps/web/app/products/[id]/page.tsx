@@ -1,10 +1,77 @@
+import { cache } from "react";
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { fetchProductDetail } from "@/lib/api";
 import AddToCartButton from "@/components/AddToCartButton";
+import JsonLd from "@/components/JsonLd";
+import {
+  absoluteUrl,
+  buildBreadcrumbJsonLd,
+  buildProductJsonLd,
+  NO_INDEX_METADATA,
+  SITE_NAME,
+} from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
+
+const getCachedProduct = cache((id: string) => fetchProductDetail(id));
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const product = await getCachedProduct(id);
+
+  if (!product) {
+    return {
+      title: "Product Not Found",
+      ...NO_INDEX_METADATA,
+    };
+  }
+
+  const canonicalPath = `/products/${product.slug || product.id}`;
+  const priceFormatted = Number(product.price).toFixed(2);
+  const description = (
+    product.description?.trim() ||
+    `${product.title} — ${product.category || "Apparel"}${product.fabric ? ` in ${product.fabric}` : ""}. $${priceFormatted} USD with express Cambodia delivery.`
+  ).slice(0, 160);
+  const imageUrl = absoluteUrl(product.thumbnail || "/opengraph-image");
+
+  return {
+    title: product.title,
+    description,
+    alternates: {
+      canonical: canonicalPath,
+    },
+    openGraph: {
+      type: "website",
+      url: canonicalPath,
+      siteName: SITE_NAME,
+      title: `${product.title} — $${priceFormatted} USD | ${SITE_NAME}`,
+      description,
+      images: [
+        {
+          url: imageUrl,
+          alt: product.title,
+        },
+      ],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${product.title} — $${priceFormatted} USD`,
+      description,
+      images: [imageUrl],
+    },
+    other: {
+      "product:price:amount": priceFormatted,
+      "product:price:currency": "USD",
+    },
+  };
+}
 
 export default async function ProductPage({
   params,
@@ -12,16 +79,23 @@ export default async function ProductPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-
-  // Fetch live product & variant stock strictly from Django backend
-  const product = await fetchProductDetail(id);
+  const product = await getCachedProduct(id);
 
   if (!product) {
     notFound();
   }
 
+  const canonicalPath = `/products/${product.slug || product.id}`;
+  const breadcrumbs = [
+    { name: "Home", path: "/" },
+    { name: "Catalog", path: "/catalog" },
+    { name: product.title, path: canonicalPath },
+  ];
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 bg-backdrop text-ink">
+      <JsonLd data={buildProductJsonLd(product)} />
+      <JsonLd data={buildBreadcrumbJsonLd(breadcrumbs)} />
       {/* Editorial Breadcrumb */}
       <nav aria-label="Breadcrumb" className="mb-8 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
         <Link href="/" className="hover:text-ink transition-colors underline underline-offset-4 decoration-terracotta">

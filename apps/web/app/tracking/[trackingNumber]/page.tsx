@@ -1,6 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { fetchDeliveryTracking } from "@/lib/api";
 import DeliveryTrackingCard from "@/components/delivery/DeliveryTrackingCard";
+import { NO_INDEX_METADATA } from "@/lib/seo";
+
+export const metadata: Metadata = {
+  title: "Live Order Tracking",
+  ...NO_INDEX_METADATA,
+};
 
 interface TrackingDetailProps {
   params: Promise<{ trackingNumber: string }>;
