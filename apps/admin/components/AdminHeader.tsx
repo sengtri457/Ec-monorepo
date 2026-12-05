@@ -6,13 +6,13 @@ import Image from "next/image";
 import {
   Search,
   Building2,
-  Bell,
   Plus,
   LogOut,
   ExternalLink,
 } from "lucide-react";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 import { getApiBase, getStoreUrl } from "@/lib/adminApiClient";
+import NotificationBell from "@/components/NotificationBell";
 
 export function AdminHeader() {
   const { user, logout } = useAdminAuth();
@@ -166,15 +166,7 @@ export function AdminHeader() {
           <span className="whitespace-nowrap">Phnom Penh Flagship Hub</span>
         </div>
 
-        {/* Notification Bell */}
-        <button
-          type="button"
-          className="relative p-2 rounded-xl text-neutral-600 hover:text-neutral-900 hover:bg-neutral-100 transition-colors cursor-pointer"
-          aria-label="View notifications"
-        >
-          <Bell className="w-5 h-5" />
-          <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white" />
-        </button>
+        <NotificationBell />
 
         {/* Primary Action: + ADD PRODUCT */}
         <Link
