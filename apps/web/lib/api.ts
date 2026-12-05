@@ -213,12 +213,16 @@ export interface CheckoutApiResponse {
   };
   payment?: {
     id: string;
-    method: string;
-    status: string;
+    method?: string;
+    payment_method?: string;
+    status: "PENDING" | "COMPLETED" | "FAILED" | "EXPIRED" | "REFUNDED" | string;
     amount_usd: string;
     amount_khr: number;
     khqr_payload: string;
     khqr_md5: string;
+    expires_at?: string;
+    is_expired?: boolean;
+    provider_reference?: string;
   };
 }
 
@@ -273,10 +277,9 @@ export async function submitOrderCheckout(payload: {
     order.guest_access_token = backendData.guest_access_token;
   }
 
-  // Immediately initiate payment record in payment-service
+  const paymentMethodUpper = (payload.customer.paymentMethod || "khqr").toUpperCase();
   let paymentRecord = undefined;
   try {
-    const paymentMethodUpper = (payload.customer.paymentMethod || "khqr").toUpperCase();
     paymentRecord = await apiClient<CheckoutApiResponse["payment"]>("/payments/", {
       method: "POST",
       headers: order.guest_access_token
@@ -291,6 +294,10 @@ export async function submitOrderCheckout(payload: {
       }),
     });
   } catch (payErr) {
+    if (paymentMethodUpper === "KHQR") {
+      const detail = payErr instanceof Error ? payErr.message : "Payment service unavailable.";
+      throw new Error(`Unable to initialize Bakong KHQR payment: ${detail}`);
+    }
     console.warn("Error creating payment record in payment-service:", payErr);
   }
 
@@ -300,23 +307,45 @@ export async function submitOrderCheckout(payload: {
   };
 }
 
-/**
- * Check payment status for polling the Bakong KHQR modal.
- */
 export async function checkPaymentStatus(
   paymentId: string,
   orderToken?: string
 ): Promise<{
-  payment_id: string;
+  id?: string;
+  payment_id?: string;
   order_number: string;
-  status: "PENDING" | "COMPLETED" | "FAILED";
+  status: "PENDING" | "COMPLETED" | "FAILED" | "EXPIRED" | "REFUNDED";
   amount_usd: string;
   amount_khr: number;
   khqr_payload?: string;
   khqr_md5?: string;
+  expires_at?: string;
+  is_expired?: boolean;
+  provider_reference?: string;
   paid_at?: string;
 }> {
   return apiClient(`/payments/${paymentId}/status/`, {
+    cache: "no-store",
+    headers: orderToken ? { "X-Order-Token": orderToken } : undefined,
+  });
+}
+
+export async function refreshKhqrPayment(
+  paymentId: string,
+  orderToken?: string
+): Promise<{
+  id: string;
+  order_number: string;
+  status: "PENDING" | "COMPLETED" | "FAILED" | "EXPIRED" | "REFUNDED";
+  amount_usd: string;
+  amount_khr: number;
+  khqr_payload: string;
+  khqr_md5: string;
+  expires_at?: string;
+  is_expired?: boolean;
+}> {
+  return apiClient(`/payments/${paymentId}/refresh/`, {
+    method: "POST",
     cache: "no-store",
     headers: orderToken ? { "X-Order-Token": orderToken } : undefined,
   });

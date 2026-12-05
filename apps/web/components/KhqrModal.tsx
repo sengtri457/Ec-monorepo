@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { checkPaymentStatus, verifyPayment } from "@/lib/api";
+import { checkPaymentStatus, refreshKhqrPayment, verifyPayment } from "@/lib/api";
 import { buildBakongKhqr } from "@/lib/khqr";
 import BakongKhqrCard from "@/components/BakongKhqrCard";
 
@@ -13,8 +13,15 @@ interface KhqrModalProps {
   orderNumber: string;
   orderToken?: string;
   khqrPayload: string;
+  expiresAt?: string;
   amountUsd: number;
   amountKhr: number;
+}
+
+function computeSecondsRemaining(expiresAt?: string, fallbackSeconds = 900): number {
+  if (!expiresAt) return fallbackSeconds;
+  const diff = Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000);
+  return Math.max(0, diff);
 }
 
 export default function KhqrModal({
@@ -25,16 +32,31 @@ export default function KhqrModal({
   orderNumber,
   orderToken,
   khqrPayload,
+  expiresAt,
   amountUsd,
   amountKhr,
 }: KhqrModalProps) {
-  const [secondsRemaining, setSecondsRemaining] = useState(300); // 5 minutes
+  const [secondsRemaining, setSecondsRemaining] = useState(() =>
+    computeSecondsRemaining(expiresAt, 300)
+  );
+  const [refreshedState, setRefreshedState] = useState<{
+    paymentId: string;
+    payload: string;
+  } | null>(null);
   const [isPaid, setIsPaid] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
+  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const demoPaymentEnabled = process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT === "true";
+  const currentPayload =
+    refreshedState && refreshedState.paymentId === paymentId
+      ? refreshedState.payload
+      : khqrPayload;
+
   const handleSimulatePayment = async () => {
-    if (!paymentId || isSimulating) return;
+    if (!paymentId || isSimulating || !demoPaymentEnabled) return;
     setIsSimulating(true);
     setVerifyError(null);
     try {
@@ -55,11 +77,29 @@ export default function KhqrModal({
     }
   };
 
-  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const handleRefreshQr = async () => {
+    if (!paymentId || isRefreshing) return;
+    setIsRefreshing(true);
+    setVerifyError(null);
+    try {
+      const refreshed = await refreshKhqrPayment(paymentId, orderToken);
+      if (refreshed.khqr_payload) {
+        setRefreshedState({ paymentId, payload: refreshed.khqr_payload });
+      }
+      setSecondsRemaining(computeSecondsRemaining(refreshed.expires_at, 900));
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "Unable to refresh KHQR code. Please retry or return to checkout.";
+      setVerifyError(msg);
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
 
-  // Compute active QR payload: uses backend generated payload if present, or builds with configured env
   const activePayload = React.useMemo(() => {
-    if (khqrPayload) return khqrPayload;
+    if (currentPayload) return currentPayload;
 
     const accountId =
       process.env.NEXT_PUBLIC_BAKONG_ACCOUNT_ID ||
@@ -72,28 +112,26 @@ export default function KhqrModal({
 
     return buildBakongKhqr({
       accountId: accountId || "clothes@abaa",
-      merchantName: merchantName,
+      merchantName,
       merchantCity: "Phnom Penh",
       amount: amountUsd,
       currency: "USD",
       billNumber: orderNumber,
     }).qr;
-  }, [khqrPayload, amountUsd, orderNumber]);
+  }, [currentPayload, amountUsd, orderNumber]);
 
-  // Countdown timer
   useEffect(() => {
-    if (!isOpen || isPaid) return;
+    if (!isOpen || isPaid || secondsRemaining <= 0) return;
 
     const timer = setInterval(() => {
       setSecondsRemaining((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isOpen, isPaid]);
+  }, [isOpen, isPaid, secondsRemaining]);
 
-  // Polling loop to check if customer completed payment
   useEffect(() => {
-    if (!isOpen || !paymentId || isPaid) return;
+    if (!isOpen || !paymentId || isPaid || secondsRemaining <= 0) return;
 
     const poll = async () => {
       try {
@@ -104,9 +142,12 @@ export default function KhqrModal({
           setTimeout(() => {
             onSuccess(orderNumber);
           }, 1200);
+        } else if (result.status === "EXPIRED" || result.is_expired) {
+          setSecondsRemaining(0);
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
         }
       } catch {
-        // Silent failure during polling to avoid interrupting checkout
+        // Keep polling on transient network failures without interrupting checkout.
       }
     };
 
@@ -116,7 +157,7 @@ export default function KhqrModal({
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     };
-  }, [isOpen, paymentId, isPaid, orderNumber, orderToken, onSuccess]);
+  }, [isOpen, paymentId, isPaid, secondsRemaining, orderNumber, orderToken, onSuccess]);
 
   if (!isOpen) return null;
 
@@ -126,21 +167,18 @@ export default function KhqrModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
       <div
         className="fixed inset-0 bg-ink/70 backdrop-blur-sm transition-opacity"
         onClick={onClose}
         aria-hidden="true"
       />
 
-      {/* Modal Dialog */}
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="khqr-modal-title"
         className="relative z-10 w-full max-w-sm overflow-hidden border border-border bg-paper p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-200 text-center max-h-[92vh] overflow-y-auto"
       >
-        {/* Header */}
         <div className="flex items-center justify-between border-b border-border pb-3">
           <div className="flex items-center gap-2">
             <span className="bg-ctrl-red text-paper font-bold text-[10px] px-2 py-0.5 tracking-wider uppercase">
@@ -159,7 +197,6 @@ export default function KhqrModal({
           </button>
         </div>
 
-        {/* Content State */}
         {isPaid ? (
           <div className="py-12 space-y-4">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-forest text-paper text-2xl font-bold animate-bounce">
@@ -172,7 +209,6 @@ export default function KhqrModal({
           </div>
         ) : (
           <div className="mt-4 space-y-4">
-            {/* Official NBC Bakong KHQR Standee Card with Dynamic DevClothes & Dynamic Price */}
             <div className="py-1">
               <BakongKhqrCard
                 payload={activePayload}
@@ -189,8 +225,16 @@ export default function KhqrModal({
               Order Ref: <span className="font-bold text-ink tabular-nums">{orderNumber}</span>
             </div>
 
-            {/* Timer and instructions */}
-            <div className="space-y-1 text-xs">
+            <div className="space-y-2 text-xs">
+              {verifyError && (
+                <div
+                  role="alert"
+                  className="rounded border border-ctrl-red/40 bg-ctrl-red/10 px-3 py-2 text-[11px] font-medium text-ctrl-red"
+                >
+                  {verifyError}
+                </div>
+              )}
+
               {secondsRemaining > 0 ? (
                 <>
                   <div className="flex items-center justify-center gap-2 text-ink">
@@ -201,43 +245,39 @@ export default function KhqrModal({
                     Scan with <strong>ABA Mobile</strong>, <strong>Wing</strong>, <strong>ACLEDA</strong>, or any Bakong app.
                   </p>
 
-                  {/* Dev / Test Mode: Instant Payment Simulator */}
-                  {verifyError && (
-                    <div
-                      role="alert"
-                      className="rounded border border-ctrl-red/40 bg-ctrl-red/10 px-3 py-2 text-[11px] font-medium text-ctrl-red"
-                    >
-                      {verifyError}
+                  {demoPaymentEnabled && (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        disabled={isSimulating}
+                        onClick={handleSimulatePayment}
+                        className="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-xs uppercase tracking-wider rounded transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                      >
+                        {isSimulating ? (
+                          <span>Simulating NBC Clearing...</span>
+                        ) : (
+                          <>
+                            <span>✓</span>
+                            <span>Simulate Bakong Pay (Test Mode)</span>
+                          </>
+                        )}
+                      </button>
                     </div>
                   )}
-                  <div className="pt-2">
-                    <button
-                      type="button"
-                      disabled={isSimulating}
-                      onClick={handleSimulatePayment}
-                      className="w-full py-2.5 px-3 bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white font-semibold text-xs uppercase tracking-wider rounded transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
-                    >
-                      {isSimulating ? (
-                        <span>Simulating NBC Clearing...</span>
-                      ) : (
-                        <>
-                          <span>✓</span>
-                          <span>Simulate Bakong Pay (Test Mode)</span>
-                        </>
-                      )}
-                    </button>
-                  </div>
                 </>
               ) : (
                 <div className="rounded border border-amber-300 bg-amber-50 p-2.5 text-amber-900">
                   <p className="font-bold">QR Code Expired</p>
-                  <p className="text-[11px] mt-0.5">The 5-minute payment session has timed out.</p>
+                  <p className="text-[11px] mt-0.5">
+                    This Bakong KHQR payment session has expired. Generate a fresh QR to continue.
+                  </p>
                   <button
                     type="button"
-                    onClick={() => setSecondsRemaining(300)}
-                    className="mt-2 px-3 py-1 bg-ink text-paper text-xs font-medium uppercase tracking-wider cursor-pointer hover:bg-ink-soft transition-colors"
+                    disabled={isRefreshing}
+                    onClick={handleRefreshQr}
+                    className="mt-2 px-3 py-1.5 bg-ink text-paper text-xs font-medium uppercase tracking-wider cursor-pointer hover:bg-ink-soft disabled:opacity-50 transition-colors"
                   >
-                    Refresh Payment QR
+                    {isRefreshing ? "Generating Fresh QR..." : "Refresh Payment QR"}
                   </button>
                 </div>
               )}
