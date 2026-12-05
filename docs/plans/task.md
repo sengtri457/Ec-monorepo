@@ -91,4 +91,4 @@
 | Task 89 | Notifications: `apps/admin` Live `NotificationBell` Dropdown & Notifications API Client | Pending |
 | Task 90 | KHQR Payment: `payment-service` Bakong NBC OpenAPI Provider, Expiry & QR Refresh | Complete |
 | Task 91 | KHQR Payment: `apps/web` Hardened KHQR Checkout Flow, Server Refresh & Env-Gated Simulator | Complete |
-| Task 92 | Cross-Stack Verification: `.env.example` Sync, Migrations, Full Tests & Live Smoke Checks | In Progress |
+| Task 92 | Cross-Stack Verification: `.env.example` Sync, Migrations, Full Tests & Live Smoke Checks | Complete |
