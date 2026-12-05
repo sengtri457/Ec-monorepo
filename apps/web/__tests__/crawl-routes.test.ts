@@ -1,0 +1,86 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+vi.mock("@/lib/api", () => ({
+  fetchCatalogProducts: vi.fn(),
+}));
+
+import { fetchCatalogProducts } from "@/lib/api";
+import robots from "@/app/robots";
+import sitemap from "@/app/sitemap";
+
+const mockedFetchCatalogProducts = vi.mocked(fetchCatalogProducts);
+
+describe("robots.ts and sitemap.ts", () => {
+  const originalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.NEXT_PUBLIC_SITE_URL = "https://clothes.example.com";
+  });
+
+  afterEach(() => {
+    if (originalSiteUrl === undefined) {
+      delete process.env.NEXT_PUBLIC_SITE_URL;
+    } else {
+      process.env.NEXT_PUBLIC_SITE_URL = originalSiteUrl;
+    }
+  });
+
+  it("blocks private paths and advertises sitemap URL in robots.txt", () => {
+    const config = robots();
+    expect(config.sitemap).toBe("https://clothes.example.com/sitemap.xml");
+    const rule = Array.isArray(config.rules) ? config.rules[0] : config.rules;
+    expect(rule.disallow).toEqual(
+      expect.arrayContaining([
+        "/cart",
+        "/checkout",
+        "/login",
+        "/profile",
+        "/invoice",
+        "/rider",
+        "/tracking",
+        "/auth",
+        "/api",
+      ])
+    );
+  });
+
+  it("generates dynamic sitemap entries for home, catalog, and active products", async () => {
+    mockedFetchCatalogProducts.mockResolvedValueOnce([
+      {
+        id: 1,
+        slug: "denim-jacket",
+        title: "Denim Jacket",
+        price: 85,
+        thumbnail: "/a.webp",
+        category: "Jackets",
+        description: "",
+      },
+      {
+        id: 2,
+        slug: "",
+        title: "Canvas Tote",
+        price: 24,
+        thumbnail: "/b.webp",
+        category: "Bags",
+        description: "",
+      },
+    ]);
+
+    const entries = await sitemap();
+    const urls = entries.map((e) => e.url);
+    expect(urls).toContain("https://clothes.example.com");
+    expect(urls).toContain("https://clothes.example.com/catalog");
+    expect(urls).toContain("https://clothes.example.com/products/denim-jacket");
+    expect(urls).toContain("https://clothes.example.com/products/2");
+  });
+
+  it("degrades gracefully to static routes when product catalog is empty", async () => {
+    mockedFetchCatalogProducts.mockResolvedValueOnce([]);
+    const entries = await sitemap();
+    expect(entries.map((e) => e.url)).toEqual([
+      "https://clothes.example.com",
+      "https://clothes.example.com/catalog",
+    ]);
+  });
+});
