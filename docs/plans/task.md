@@ -86,8 +86,8 @@
 | Task 84 | SEO & OG: Root Metadata, Generated `opengraph-image.tsx`, Home JSON-LD & `noindex` Guards | Complete |
 | Task 85 | SEO & OG: Dynamic Product & Catalog Metadata (`generateMetadata` + Product JSON-LD) | Complete |
 | Task 86 | SEO & OG: Dynamic `robots.ts` & `sitemap.ts` (`apps/web`) | Complete |
-| Task 87 | Notifications: `notification-service` Idempotency, `ADMIN_IN_APP` Channel & Read/Unread API | Pending |
-| Task 88 | Notifications: `order-service` Admin New-Order Telegram & Dashboard Dispatch Hooks | Pending |
+| Task 87 | Notifications: `notification-service` Idempotency, `ADMIN_IN_APP` Channel & Read/Unread API | Complete |
+| Task 88 | Notifications: `order-service` Admin New-Order Telegram & Dashboard Dispatch Hooks | In Progress |
 | Task 89 | Notifications: `apps/admin` Live `NotificationBell` Dropdown & Notifications API Client | Pending |
 | Task 90 | KHQR Payment: `payment-service` Bakong NBC OpenAPI Provider, Expiry & QR Refresh | Pending |
 | Task 91 | KHQR Payment: `apps/web` Hardened KHQR Checkout Flow, Server Refresh & Env-Gated Simulator | Pending |
