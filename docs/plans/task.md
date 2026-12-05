@@ -82,3 +82,13 @@
 | Task 80 | Wave 2: `apps/web` Customer Cancel, Return Request & Rider POD UI | Pending |
 | Task 81 | Wave 2: `apps/admin` Live Courier Dispatch & Returns/RMA Queue | Pending |
 | Task 82 | Full Cross-Stack Verification (Gates 1-4) & Live Browser E2E | Pending |
+| Task 83 | SEO & OG: Centralized SEO & JSON-LD Utilities (`apps/web`) | Pending |
+| Task 84 | SEO & OG: Root Metadata, Generated `opengraph-image.tsx`, Home JSON-LD & `noindex` Guards | Pending |
+| Task 85 | SEO & OG: Dynamic Product & Catalog Metadata (`generateMetadata` + Product JSON-LD) | Pending |
+| Task 86 | SEO & OG: Dynamic `robots.ts` & `sitemap.ts` (`apps/web`) | Pending |
+| Task 87 | Notifications: `notification-service` Idempotency, `ADMIN_IN_APP` Channel & Read/Unread API | Pending |
+| Task 88 | Notifications: `order-service` Admin New-Order Telegram & Dashboard Dispatch Hooks | Pending |
+| Task 89 | Notifications: `apps/admin` Live `NotificationBell` Dropdown & Notifications API Client | Pending |
+| Task 90 | KHQR Payment: `payment-service` Bakong NBC OpenAPI Provider, Expiry & QR Refresh | Pending |
+| Task 91 | KHQR Payment: `apps/web` Hardened KHQR Checkout Flow, Server Refresh & Env-Gated Simulator | Pending |
+| Task 92 | Cross-Stack Verification: `.env.example` Sync, Migrations, Full Tests & Live Smoke Checks | Pending |
