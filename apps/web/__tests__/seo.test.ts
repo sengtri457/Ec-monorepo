@@ -21,7 +21,7 @@ const sampleProduct: Product = {
   thumbnail: "/collection/rack-grey-hoodie.webp",
   category: "T-Shirts",
   audience: "men",
-  department: "clothing",
+  department: "clothes",
 };
 
 describe("seo utilities", () => {

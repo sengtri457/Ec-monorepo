@@ -9,11 +9,12 @@ export const dynamic = "force-dynamic";
 const AUDIENCE_LABELS: Record<string, string> = {
   men: "Men's",
   women: "Women's",
+  kids: "Kids'",
   unisex: "Unisex",
 };
 
 const DEPT_LABELS: Record<string, string> = {
-  clothing: "Clothing",
+  clothes: "Clothing",
   shoes: "Shoes & Trainers",
   accessories: "Accessories",
 };

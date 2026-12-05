@@ -25,7 +25,7 @@ const mockProduct: Product = {
   thumbnail: "/collection/rack-corduroy-shirt.webp",
   category: "Shirts",
   audience: "men",
-  department: "clothing",
+  department: "clothes",
 };
 
 describe("product and catalog generateMetadata", () => {
