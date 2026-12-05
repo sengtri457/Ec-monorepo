@@ -55,6 +55,8 @@ def generate_khqr_payload(
     terminal_label: str = "",
     acquiring_bank: str = "",
     expiration_days: int = 1,
+    expiration_minutes: int | None = None,
+    timestamp_ms: int | None = None,
 ) -> str:
     """
     Constructs an EMVCo-compliant Dynamic Bakong KHQR string payload.
@@ -99,8 +101,11 @@ def generate_khqr_payload(
     if add_data:
         payload += format_tlv("62", add_data)
 
-    now_ms = int(time.time() * 1000)
-    exp_ms = now_ms + (expiration_days * 86400 * 1000)
+    now_ms = timestamp_ms if timestamp_ms is not None else int(time.time() * 1000)
+    if expiration_minutes is not None:
+        exp_ms = now_ms + (expiration_minutes * 60 * 1000)
+    else:
+        exp_ms = now_ms + (expiration_days * 86400 * 1000)
     tag_99_sub00 = format_tlv("00", str(now_ms))
     tag_99_sub01 = format_tlv("01", str(exp_ms))
     payload += format_tlv("99", tag_99_sub00 + tag_99_sub01)

@@ -12,6 +12,7 @@ class Payment(TimeStampedModel, UUIDModel):
         ('PENDING', 'Pending Payment'),
         ('COMPLETED', 'Completed'),
         ('FAILED', 'Failed'),
+        ('EXPIRED', 'Expired'),
         ('REFUNDED', 'Refunded'),
     )
 
@@ -31,8 +32,11 @@ class Payment(TimeStampedModel, UUIDModel):
         null=True,
         blank=True
     )
+    provider_reference = models.CharField(max_length=150, blank=True)
     khqr_md5 = models.CharField(max_length=64, blank=True)
     khqr_payload = models.TextField(blank=True)
+    expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    last_checked_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
