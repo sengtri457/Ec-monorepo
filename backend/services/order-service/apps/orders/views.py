@@ -140,6 +140,13 @@ class CheckoutView(APIView):
             from apps.orders.fulfillment import FulfillmentService
             FulfillmentService.create_shipment_for_order(order, payment_method='COD')
             order.refresh_from_db()
+            NotificationServiceClient.notify_admin_new_order(
+                order, payment_method='COD', event_type='NEW_ORDER_COD'
+            )
+        else:
+            NotificationServiceClient.notify_admin_new_order(
+                order, payment_method=pay_method, event_type='NEW_ORDER_PLACED'
+            )
 
         response_data = {
             'order': OrderSerializer(order).data,
@@ -258,6 +265,9 @@ class InternalOrderStatusUpdateView(APIView):
             FulfillmentService.create_shipment_for_order(order)
 
             NotificationServiceClient.send_order_confirmation(order)
+            NotificationServiceClient.notify_admin_new_order(
+                order, payment_method='KHQR', event_type='ORDER_PAID'
+            )
 
         return Response(OrderSerializer(order).data, status=status.HTTP_200_OK)
 
@@ -520,6 +530,9 @@ class AdminOrderStatusUpdateView(APIView):
             from apps.orders.fulfillment import FulfillmentService
             FulfillmentService.create_shipment_for_order(order)
             NotificationServiceClient.send_order_confirmation(order)
+            NotificationServiceClient.notify_admin_new_order(
+                order, payment_method='KHQR', event_type='ORDER_PAID'
+            )
 
         if order.status == 'CANCELLED' and old_status != 'CANCELLED':
             if order.stock_reservation_id:
