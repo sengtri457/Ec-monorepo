@@ -1,7 +1,10 @@
+import logging
 import os
 import requests
 from django.conf import settings
 from rest_framework.exceptions import ValidationError
+
+logger = logging.getLogger(__name__)
 
 PRODUCT_SERVICE_URL = os.environ.get('PRODUCT_SERVICE_URL', 'http://product-service:8000')
 PAYMENT_SERVICE_URL = os.environ.get('PAYMENT_SERVICE_URL', 'http://payment-service:8000')
@@ -91,3 +94,61 @@ class NotificationServiceClient:
             return response.status_code == 201
         except requests.RequestException:
             return False
+
+    @classmethod
+    def notify_admin_new_order(
+        cls,
+        order,
+        payment_method: str = 'KHQR',
+        event_type: str = 'NEW_ORDER_PLACED',
+        timeout: int = 5,
+    ) -> bool:
+        url = f"{NOTIFICATION_SERVICE_URL.rstrip('/')}/internal/notifications/"
+        item_count = order.items.count()
+        headlines = {
+            'NEW_ORDER_COD': 'New COD Order',
+            'NEW_ORDER_PLACED': 'New Order Placed',
+            'ORDER_PAID': 'Order Paid (KHQR)',
+        }
+        headline = headlines.get(event_type, 'New Order')
+        subject = f"{headline} — {order.order_number}"
+        summary = (
+            f"Order: {order.order_number}\n"
+            f"Customer: {order.customer_name} ({order.customer_phone})\n"
+            f"Payment: {payment_method} ({order.payment_status})\n"
+            f"Location: {order.city_province}\n"
+            f"Items: {item_count} | Total: ${order.total_usd} USD"
+        )
+        metadata = {
+            'customer_name': order.customer_name,
+            'customer_phone': order.customer_phone,
+            'city_province': order.city_province,
+            'total_usd': str(order.total_usd),
+            'payment_method': payment_method,
+            'payment_status': order.payment_status,
+            'item_count': item_count,
+        }
+
+        dispatched_any = False
+        for channel, recipient, prefix in (
+            ('ADMIN_IN_APP', 'admin-dashboard', 'admin-inapp'),
+            ('TELEGRAM', 'admin-telegram', 'admin-tg'),
+        ):
+            payload = {
+                'order_id': str(order.id),
+                'order_number': order.order_number,
+                'channel': channel,
+                'event_type': event_type,
+                'idempotency_key': f"{prefix}:{event_type}:{order.id}",
+                'recipient': recipient,
+                'subject': subject,
+                'message': summary,
+                'metadata': metadata,
+            }
+            try:
+                response = requests.post(url, json=payload, headers=get_internal_headers(), timeout=timeout)
+                if response.status_code in (200, 201):
+                    dispatched_any = True
+            except requests.RequestException as exc:
+                logger.warning("Failed to dispatch %s alert for %s: %s", channel, order.order_number, exc)
+        return dispatched_any
