@@ -89,6 +89,6 @@
 | Task 87 | Notifications: `notification-service` Idempotency, `ADMIN_IN_APP` Channel & Read/Unread API | Complete |
 | Task 88 | Notifications: `order-service` Admin New-Order Telegram & Dashboard Dispatch Hooks | Complete |
 | Task 89 | Notifications: `apps/admin` Live `NotificationBell` Dropdown & Notifications API Client | Complete |
-| Task 90 | KHQR Payment: `payment-service` Bakong NBC OpenAPI Provider, Expiry & QR Refresh | Pending |
-| Task 91 | KHQR Payment: `apps/web` Hardened KHQR Checkout Flow, Server Refresh & Env-Gated Simulator | Pending |
-| Task 92 | Cross-Stack Verification: `.env.example` Sync, Migrations, Full Tests & Live Smoke Checks | Pending |
+| Task 90 | KHQR Payment: `payment-service` Bakong NBC OpenAPI Provider, Expiry & QR Refresh | Complete |
+| Task 91 | KHQR Payment: `apps/web` Hardened KHQR Checkout Flow, Server Refresh & Env-Gated Simulator | Complete |
+| Task 92 | Cross-Stack Verification: `.env.example` Sync, Migrations, Full Tests & Live Smoke Checks | Complete |

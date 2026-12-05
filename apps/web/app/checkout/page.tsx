@@ -12,7 +12,6 @@ import { CAMBODIA_PROVINCES, PHNOM_PENH_KHANS, toKhr, KHR_RATE } from "@/lib/cam
 import OrderStepper from "@/components/OrderStepper";
 import { submitOrderCheckout } from "@/lib/api";
 import KhqrModal from "@/components/KhqrModal";
-import { buildBakongKhqr } from "@/lib/khqr";
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -50,6 +49,7 @@ export default function CheckoutPage() {
     orderNumber: string;
     orderToken?: string;
     payload: string;
+    expiresAt?: string;
     amountUsd: number;
     amountKhr: number;
   }>({
@@ -58,6 +58,7 @@ export default function CheckoutPage() {
     orderNumber: "",
     orderToken: undefined,
     payload: "",
+    expiresAt: undefined,
     amountUsd: 0,
     amountKhr: 0,
   });
@@ -111,17 +112,6 @@ export default function CheckoutPage() {
   const currentShippingCost = getShippingCost(formData.shippingMethod || "phnom_penh_express");
   const calculatedTotal = Number((subtotal + currentShippingCost).toFixed(2));
   const calculatedTotalKhr = Math.round(calculatedTotal * KHR_RATE);
-
-  const checkoutKhqrPreview = (function() {
-    return buildBakongKhqr({
-      accountId: process.env.NEXT_PUBLIC_BAKONG_ACCOUNT_ID || "clothes@abaa",
-      merchantName: process.env.NEXT_PUBLIC_BAKONG_MERCHANT_NAME || "DevClothes",
-      merchantCity: "Phnom Penh",
-      amount: calculatedTotal > 0 ? calculatedTotal : 1,
-      currency: "USD",
-      billNumber: "PREVIEW",
-    }).qr;
-  })();
 
   const handleChange = (field: keyof CheckoutFormState, value: string) => {
     setFormData((prev) => {
@@ -252,22 +242,24 @@ export default function CheckoutPage() {
       };
       saveOrder(syncedOrder);
 
-      // If KHQR, present the interactive Bakong modal
       if (formData.paymentMethod === "khqr") {
+        if (!backendRes.payment?.id || !backendRes.payment?.khqr_payload) {
+          throw new Error("Unable to initialize Bakong KHQR payment. Please try again.");
+        }
         setKhqrData({
           isOpen: true,
-          paymentId: backendRes.payment?.id || `pay-${orderNumber}`,
+          paymentId: backendRes.payment.id,
           orderNumber: orderNumber,
           orderToken: backendRes.order.guest_access_token,
-          payload: backendRes.payment?.khqr_payload || checkoutKhqrPreview,
-          amountUsd: backendRes.payment ? parseFloat(String(backendRes.payment.amount_usd)) : calculatedTotal,
-          amountKhr: backendRes.payment ? backendRes.payment.amount_khr : calculatedTotalKhr,
+          payload: backendRes.payment.khqr_payload,
+          expiresAt: backendRes.payment.expires_at,
+          amountUsd: parseFloat(String(backendRes.payment.amount_usd)),
+          amountKhr: backendRes.payment.amount_khr,
         });
         setIsSubmittingServer(false);
         return;
       }
 
-      // COD or Card: complete immediately
       setIsSubmitted(true);
       removeSelectedItems();
       setIsSubmittingServer(false);
@@ -275,31 +267,12 @@ export default function CheckoutPage() {
         router.push(`/invoice/${orderNumber}`);
       });
     } catch (err: unknown) {
-      console.warn("Backend checkout error, using local/offline checkout flow:", err);
-      // Save order locally
-      saveOrder(newOrder);
-
-      // ALWAYS open the interactive Bakong modal if KHQR is selected!
-      if (formData.paymentMethod === "khqr") {
-        setKhqrData({
-          isOpen: true,
-          paymentId: `pay-${orderId}`,
-          orderNumber: orderId,
-          payload: checkoutKhqrPreview,
-          amountUsd: calculatedTotal,
-          amountKhr: calculatedTotalKhr,
-        });
-        setIsSubmittingServer(false);
-        return;
-      }
-
-      // Offline COD or Card: complete and proceed to invoice
-      setIsSubmitted(true);
-      removeSelectedItems();
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : "Checkout failed. Please verify your connection or item stock and try again.";
+      setServerError(message);
       setIsSubmittingServer(false);
-      startTransition(() => {
-        router.push(`/invoice/${orderId}`);
-      });
     }
   };
 
@@ -797,6 +770,15 @@ export default function CheckoutPage() {
               />
             </div>
 
+            {serverError && (
+              <div
+                role="alert"
+                className="border border-ctrl-red/40 bg-ctrl-red/10 px-4 py-3 text-xs font-medium text-ctrl-red"
+              >
+                {serverError}
+              </div>
+            )}
+
             {/* Action buttons */}
             <div className="pt-4 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-4">
               <Link
@@ -890,6 +872,7 @@ export default function CheckoutPage() {
 
       {/* Bakong KHQR Interactive Modal */}
       <KhqrModal
+        key={khqrData.paymentId || "khqr-modal"}
         isOpen={khqrData.isOpen}
         onClose={() => setKhqrData((prev) => ({ ...prev, isOpen: false }))}
         onSuccess={handleKhqrSuccess}
@@ -897,6 +880,7 @@ export default function CheckoutPage() {
         orderNumber={khqrData.orderNumber}
         orderToken={khqrData.orderToken}
         khqrPayload={khqrData.payload}
+        expiresAt={khqrData.expiresAt}
         amountUsd={khqrData.amountUsd}
         amountKhr={khqrData.amountKhr}
       />

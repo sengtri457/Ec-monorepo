@@ -181,6 +181,8 @@ services:
       - BAKONG_PHONE_NUMBER=${BAKONG_PHONE_NUMBER:-}
       - BAKONG_API_URL=${BAKONG_API_URL:-https://api-bakong.nbc.gov.kh/v1/}
       - BAKONG_API_TOKEN=${BAKONG_API_TOKEN:-}
+      - KHQR_EXPIRATION_MINUTES=${KHQR_EXPIRATION_MINUTES:-15}
+      - BAKONG_POLL_COOLDOWN_SECONDS=${BAKONG_POLL_COOLDOWN_SECONDS:-3}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-shared-jwt-secret-key-change-in-production}
       - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY:-ec-internal-shared-secret-key-2026}
     ports:
@@ -285,6 +287,8 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:80/api/v1}
         NEXT_PUBLIC_STORE_URL: ${NEXT_PUBLIC_STORE_URL:-http://localhost:3000}
+        NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+        NEXT_PUBLIC_ALLOW_DEMO_PAYMENT: ${NEXT_PUBLIC_ALLOW_DEMO_PAYMENT:-false}
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
         BAKONG_ACCOUNT_ID: ${BAKONG_ACCOUNT_ID:-clothes@abaa}
         BAKONG_MERCHANT_NAME: ${BAKONG_MERCHANT_NAME:-Clothes Apparel Co}
@@ -300,6 +304,8 @@ services:
       - INTERNAL_API_URL=http://gateway/api/v1
       - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:80/api/v1}
       - NEXT_PUBLIC_STORE_URL=${NEXT_PUBLIC_STORE_URL:-http://localhost:3000}
+      - NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      - NEXT_PUBLIC_ALLOW_DEMO_PAYMENT=${NEXT_PUBLIC_ALLOW_DEMO_PAYMENT:-false}
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/login').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 15s

@@ -5,10 +5,16 @@ import KhqrModal from "@/components/KhqrModal";
 import * as api from "@/lib/api";
 
 vi.mock("@/components/BakongKhqrCard", () => ({
-  default: () => <div data-testid="khqr-card">QR</div>,
+  default: ({ payload }: { payload: string }) => (
+    <div data-testid="khqr-card" data-payload={payload}>
+      QR
+    </div>
+  ),
 }));
 
-describe("KhqrModal payment verification", () => {
+describe("KhqrModal payment verification, demo gating, and QR refresh", () => {
+  const originalDemoFlag = process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT;
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -16,9 +22,45 @@ describe("KhqrModal payment verification", () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+    if (originalDemoFlag === undefined) {
+      delete process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT;
+    } else {
+      process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT = originalDemoFlag;
+    }
   });
 
-  it("shows an error and stays open without calling onSuccess when verifyPayment rejects", async () => {
+  it("hides the demo payment button unless NEXT_PUBLIC_ALLOW_DEMO_PAYMENT is true", async () => {
+    delete process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT;
+    vi.spyOn(api, "checkPaymentStatus").mockResolvedValue({
+      payment_id: "pay-1",
+      order_number: "CLO-2026-001",
+      status: "PENDING",
+      amount_usd: "25.00",
+      amount_khr: 102500,
+    });
+
+    render(
+      <KhqrModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        paymentId="pay-1"
+        orderNumber="CLO-2026-001"
+        orderToken="tok-123"
+        khqrPayload="000201-initial"
+        amountUsd={25}
+        amountKhr={102500}
+      />
+    );
+
+    await waitFor(() => {
+      expect(api.checkPaymentStatus).toHaveBeenCalled();
+    });
+    expect(screen.queryByRole("button", { name: /Simulate Bakong Pay/i })).toBeNull();
+  });
+
+  it("shows an error and stays open without calling onSuccess when verifyPayment rejects in demo mode", async () => {
+    process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT = "true";
     vi.spyOn(api, "checkPaymentStatus").mockResolvedValue({
       payment_id: "pay-1",
       order_number: "CLO-2026-001",
@@ -54,5 +96,51 @@ describe("KhqrModal payment verification", () => {
     });
     expect(screen.queryByText(/Payment Confirmed!/i)).toBeNull();
     expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("shows expired state on EXPIRED poll and rotates payload via refreshKhqrPayment", async () => {
+    delete process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT;
+    vi.spyOn(api, "checkPaymentStatus").mockResolvedValue({
+      payment_id: "pay-exp",
+      order_number: "CLO-2026-002",
+      status: "EXPIRED",
+      amount_usd: "40.00",
+      amount_khr: 164000,
+      is_expired: true,
+    });
+    const refreshSpy = vi.spyOn(api, "refreshKhqrPayment").mockResolvedValue({
+      id: "pay-exp",
+      order_number: "CLO-2026-002",
+      status: "PENDING",
+      amount_usd: "40.00",
+      amount_khr: 164000,
+      khqr_payload: "000201-refreshed-payload",
+      khqr_md5: "new-md5-hash",
+      expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    });
+
+    render(
+      <KhqrModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+        paymentId="pay-exp"
+        orderNumber="CLO-2026-002"
+        orderToken="tok-exp"
+        khqrPayload="000201-old-payload"
+        amountUsd={40}
+        amountKhr={164000}
+      />
+    );
+
+    const refreshBtn = await screen.findByRole("button", { name: /Refresh Payment QR/i });
+    fireEvent.click(refreshBtn);
+
+    await waitFor(() => {
+      expect(refreshSpy).toHaveBeenCalledWith("pay-exp", "tok-exp");
+      expect(screen.getByTestId("khqr-card").getAttribute("data-payload")).toBe(
+        "000201-refreshed-payload"
+      );
+    });
   });
 });
