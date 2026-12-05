@@ -492,3 +492,145 @@ class TestOrderService:
         mock_release.assert_called_once_with(res_id)
         assert not Order.objects.filter(customer_email="codfail@example.com").exists()
 
+    @patch('apps.orders.client.NotificationServiceClient.notify_admin_new_order')
+    @patch('apps.orders.client.ProductServiceClient.confirm_stock', return_value=True)
+    @patch('apps.orders.client.ProductServiceClient.reserve_stock')
+    def test_cod_checkout_triggers_admin_new_order_notification(
+        self, mock_reserve, mock_confirm, mock_notify, api_client, shipping_method
+    ):
+        mock_reserve.return_value = {
+            "id": "22222222-2222-2222-2222-222222222222",
+            "status": "PENDING",
+            "items": [{
+                "variant_id": 10,
+                "sku": "LIN-M",
+                "product_title": "Linen Tee",
+                "size": "M",
+                "color": "Sand",
+                "unit_price": "25.00",
+                "quantity": 1,
+            }],
+        }
+        res = api_client.post(
+            '/api/v1/orders/checkout/',
+            {
+                "name": "Dara",
+                "email": "dara@example.com",
+                "phone": "012345678",
+                "city_province": "Phnom Penh",
+                "street_address": "St 310",
+                "shipping_method": "phnom_penh_express",
+                "payment_method": "COD",
+                "items": [{"variant_id": 10, "quantity": 1}],
+            },
+            format='json',
+        )
+        assert res.status_code == status.HTTP_201_CREATED
+        mock_notify.assert_called_once()
+        _, kwargs = mock_notify.call_args
+        assert kwargs["payment_method"] == "COD"
+        assert kwargs["event_type"] == "NEW_ORDER_COD"
+
+    @patch('apps.orders.client.NotificationServiceClient.notify_admin_new_order')
+    @patch('apps.orders.client.ProductServiceClient.reserve_stock')
+    def test_khqr_checkout_triggers_admin_new_order_notification(
+        self, mock_reserve, mock_notify, api_client, shipping_method
+    ):
+        mock_reserve.return_value = {
+            "id": "33333333-3333-3333-3333-333333333333",
+            "status": "PENDING",
+            "items": [{
+                "variant_id": 11,
+                "sku": "COT-L",
+                "product_title": "Cotton Shirt",
+                "size": "L",
+                "color": "White",
+                "unit_price": "35.00",
+                "quantity": 2,
+            }],
+        }
+        res = api_client.post(
+            '/api/v1/orders/checkout/',
+            {
+                "name": "Sophea",
+                "email": "sophea@example.com",
+                "phone": "098765432",
+                "city_province": "Siem Reap",
+                "street_address": "Wat Bo Rd",
+                "shipping_method": "phnom_penh_express",
+                "payment_method": "KHQR",
+                "items": [{"variant_id": 11, "quantity": 2}],
+            },
+            format='json',
+        )
+        assert res.status_code == status.HTTP_201_CREATED
+        mock_notify.assert_called_once()
+        _, kwargs = mock_notify.call_args
+        assert kwargs["payment_method"] == "KHQR"
+        assert kwargs["event_type"] == "NEW_ORDER_PLACED"
+
+    @patch('apps.orders.client.NotificationServiceClient.notify_admin_new_order')
+    @patch('apps.orders.client.NotificationServiceClient.send_order_confirmation', return_value=True)
+    def test_internal_paid_transition_triggers_admin_order_paid_notification(
+        self, mock_customer_notify, mock_admin_notify, api_client, shipping_method
+    ):
+        order = Order.objects.create(
+            order_number="CLO-20261205-PAID01",
+            customer_name="Vireak",
+            customer_email="vireak@example.com",
+            customer_phone="012555666",
+            city_province="Phnom Penh",
+            street_address="St 63",
+            shipping_method=shipping_method,
+            subtotal=Decimal('40.00'),
+            tax=Decimal('4.00'),
+            total_usd=Decimal('44.00'),
+            status='PENDING',
+            payment_status='UNPAID',
+        )
+        res = api_client.patch(
+            f'/internal/orders/{order.id}/status/',
+            {"status": "PROCESSING", "payment_status": "PAID"},
+            format='json',
+            HTTP_X_INTERNAL_SERVICE_KEY='ec-internal-shared-secret-key-2026',  # gitleaks:allow
+        )
+        assert res.status_code == status.HTTP_200_OK
+        mock_customer_notify.assert_called_once()
+        mock_admin_notify.assert_called_once()
+        _, kwargs = mock_admin_notify.call_args
+        assert kwargs["payment_method"] == "KHQR"
+        assert kwargs["event_type"] == "ORDER_PAID"
+
+    def test_notify_admin_new_order_dispatches_inapp_and_telegram_with_idempotency(self, shipping_method):
+        from apps.orders.client import NotificationServiceClient
+
+        order = Order.objects.create(
+            order_number="CLO-20261205-CL01",
+            customer_name="Bopha",
+            customer_email="bopha@example.com",
+            customer_phone="012888999",
+            city_province="Phnom Penh",
+            street_address="St 51",
+            shipping_method=shipping_method,
+            subtotal=Decimal('60.00'),
+            tax=Decimal('6.00'),
+            total_usd=Decimal('66.00'),
+            status='CONFIRMED',
+            payment_status='UNPAID',
+        )
+        with patch('apps.orders.client.requests.post') as mock_post:
+            mock_post.return_value.status_code = 201
+            ok = NotificationServiceClient.notify_admin_new_order(
+                order, payment_method="COD", event_type="NEW_ORDER_COD"
+            )
+        assert ok is True
+        assert mock_post.call_count == 2
+        sent_payloads = [call.kwargs["json"] for call in mock_post.call_args_list]
+        channels = {p["channel"] for p in sent_payloads}
+        assert channels == {"ADMIN_IN_APP", "TELEGRAM"}
+        for payload in sent_payloads:
+            assert payload["order_number"] == "CLO-20261205-CL01"
+            assert payload["event_type"] == "NEW_ORDER_COD"
+            assert str(order.id) in payload["idempotency_key"]
+            assert payload["metadata"]["total_usd"] == "66.00"
+

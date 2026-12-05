@@ -163,3 +163,92 @@ class TestNotificationService:
         results = res.json()['results'] if 'results' in res.json() else res.json()
         assert results == []
 
+    def test_internal_notification_deduplicates_by_idempotency_key(self, api_client):
+        payload = {
+            "order_id": "11111111-1111-1111-1111-111111111111",
+            "order_number": "CLO-20261205-AB12CD",
+            "channel": "ADMIN_IN_APP",
+            "event_type": "NEW_ORDER_COD",
+            "idempotency_key": "admin-inapp:NEW_ORDER_COD:11111111-1111-1111-1111-111111111111",  # gitleaks:allow
+            "recipient": "admin-dashboard",
+            "subject": "New COD Order — CLO-20261205-AB12CD",
+            "message": "Sophea ordered 2 items ($56.00).",
+            "metadata": {"total_usd": "56.00", "payment_method": "COD", "customer_name": "Sophea"},
+        }
+        headers = {"HTTP_X_INTERNAL_SERVICE_KEY": "ec-internal-shared-secret-key-2026"}  # gitleaks:allow
+        r1 = api_client.post('/internal/notifications/', payload, format='json', **headers)
+        r2 = api_client.post('/internal/notifications/', payload, format='json', **headers)
+
+        assert r1.status_code == status.HTTP_201_CREATED
+        assert r2.status_code == status.HTTP_200_OK
+        assert r1.json()['id'] == r2.json()['id']
+        assert r1.json()['status'] == 'SENT'
+        assert r1.json()['is_read'] is False
+        assert r1.json()['order_number'] == 'CLO-20261205-AB12CD'
+        assert r1.json()['metadata']['payment_method'] == 'COD'
+        assert Notification.objects.filter(idempotency_key=payload['idempotency_key']).count() == 1
+
+    def test_admin_can_filter_poll_unread_count_and_mark_read(self, api_client):
+        internal_headers = {"HTTP_X_INTERNAL_SERVICE_KEY": "ec-internal-shared-secret-key-2026"}  # gitleaks:allow
+        first = api_client.post(
+            '/internal/notifications/',
+            {
+                "order_number": "CLO-20261205-EF34GH",
+                "channel": "ADMIN_IN_APP",
+                "event_type": "ORDER_PAID",
+                "recipient": "admin-dashboard",
+                "subject": "Order Paid (KHQR) — CLO-20261205-EF34GH",
+                "message": "Payment confirmed ($42.00).",
+            },
+            format='json',
+            **internal_headers,
+        ).json()
+        second = api_client.post(
+            '/internal/notifications/',
+            {
+                "order_number": "CLO-20261205-IJ56KL",
+                "channel": "ADMIN_IN_APP",
+                "event_type": "NEW_ORDER_COD",
+                "recipient": "admin-dashboard",
+                "subject": "New COD Order — CLO-20261205-IJ56KL",
+                "message": "COD placed ($30.00).",
+            },
+            format='json',
+            **internal_headers,
+        ).json()
+
+        staff_headers = {"HTTP_AUTHORIZATION": f"Bearer {_make_jwt(1, is_staff=True)}"}
+        customer_headers = {"HTTP_AUTHORIZATION": f"Bearer {_make_jwt(10, is_staff=False)}"}
+
+        # Customer cannot view or mark admin-only notifications
+        cust_count = api_client.get('/api/v1/notifications/unread-count/?channel=ADMIN_IN_APP', **customer_headers)
+        assert cust_count.status_code == status.HTTP_200_OK
+        assert cust_count.json()['unread_count'] == 0
+        cust_mark = api_client.patch(f"/api/v1/notifications/{first['id']}/read/", **customer_headers)
+        assert cust_mark.status_code == status.HTTP_404_NOT_FOUND
+
+        # Staff polls unread count and filtered feed
+        count_res = api_client.get('/api/v1/notifications/unread-count/?channel=ADMIN_IN_APP', **staff_headers)
+        assert count_res.status_code == status.HTTP_200_OK
+        assert count_res.json()['unread_count'] == 2
+
+        list_res = api_client.get('/api/v1/notifications/?channel=ADMIN_IN_APP&unread_only=true', **staff_headers)
+        assert list_res.status_code == status.HTTP_200_OK
+        items = list_res.json()['results'] if 'results' in list_res.json() else list_res.json()
+        assert len(items) == 2
+
+        # Mark single notification read
+        read_res = api_client.patch(f"/api/v1/notifications/{first['id']}/read/", **staff_headers)
+        assert read_res.status_code == status.HTTP_200_OK
+        assert read_res.json()['is_read'] is True
+        assert read_res.json()['read_at'] is not None
+
+        # Mark remaining unread notifications read
+        mark_all_res = api_client.post('/api/v1/notifications/mark-all-read/', {"channel": "ADMIN_IN_APP"}, format='json', **staff_headers)
+        assert mark_all_res.status_code == status.HTTP_200_OK
+        assert mark_all_res.json()['updated'] == 1
+
+        after_count = api_client.get('/api/v1/notifications/unread-count/?channel=ADMIN_IN_APP', **staff_headers)
+        assert after_count.json()['unread_count'] == 0
+        assert Notification.objects.get(id=second['id']).is_read is True
+
