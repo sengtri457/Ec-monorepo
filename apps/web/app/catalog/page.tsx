@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { fetchCatalogProducts } from "@/lib/api";
 import CatalogClient from "@/components/CatalogClient";
-import { SITE_NAME } from "@/lib/seo";
+import JsonLd from "@/components/JsonLd";
+import { buildBreadcrumbJsonLd, buildCollectionPageJsonLd, SITE_NAME } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
@@ -85,9 +86,15 @@ export async function generateMetadata({
 export default async function CatalogPage() {
   // Fetch live catalog items strictly from Django microservice
   const allProducts = await fetchCatalogProducts();
+  const breadcrumbs = [
+    { name: "Home", path: "/" },
+    { name: "Catalog", path: "/catalog" },
+  ];
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <JsonLd data={buildBreadcrumbJsonLd(breadcrumbs)} />
+      <JsonLd data={buildCollectionPageJsonLd("Store Catalog", "/catalog", allProducts)} />
       {/* Breadcrumbs */}
       <nav aria-label="Breadcrumb" className="mb-6 flex items-center gap-2 text-xs text-ink-soft">
         <Link href="/" className="hover:text-ink transition-colors underline underline-offset-4 decoration-ctrl-red">

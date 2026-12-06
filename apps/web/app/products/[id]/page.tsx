@@ -103,11 +103,23 @@ export default async function ProductPage({
   }
 
   const canonicalPath = getProductPath(product);
-  const breadcrumbs = [
+  const breadcrumbs: Array<{ name: string; path: string }> = [
     { name: "Home", path: "/" },
     { name: "Catalog", path: "/catalog" },
-    { name: product.title, path: canonicalPath },
   ];
+  if (product.audience && product.audience !== "all") {
+    breadcrumbs.push({
+      name: product.audience.charAt(0).toUpperCase() + product.audience.slice(1),
+      path: `/catalog?audience=${encodeURIComponent(product.audience)}`,
+    });
+  }
+  if (product.department && product.department !== "all") {
+    breadcrumbs.push({
+      name: product.department.charAt(0).toUpperCase() + product.department.slice(1),
+      path: `/catalog?dept=${encodeURIComponent(product.department)}`,
+    });
+  }
+  breadcrumbs.push({ name: product.title, path: canonicalPath });
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 bg-backdrop text-ink">
@@ -115,44 +127,26 @@ export default async function ProductPage({
       <JsonLd data={buildBreadcrumbJsonLd(breadcrumbs)} />
       {/* Editorial Breadcrumb */}
       <nav aria-label="Breadcrumb" className="mb-8 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-        <Link href="/" className="hover:text-ink transition-colors underline underline-offset-4 decoration-terracotta">
-          Home
-        </Link>
-        <span>/</span>
-        <Link
-          href="/catalog"
-          className="hover:text-ink transition-colors"
-        >
-          Catalog
-        </Link>
-        {product.audience && (
-          <>
-            <span>/</span>
-            <span className="capitalize text-ink font-medium">
-              {product.audience}
+        {breadcrumbs.map((crumb, idx) => {
+          const isLast = idx === breadcrumbs.length - 1;
+          return (
+            <span key={crumb.path} className="inline-flex items-center gap-2">
+              {idx > 0 && <span aria-hidden="true">/</span>}
+              {isLast ? (
+                <span className="font-medium text-ink truncate max-w-xs">
+                  {crumb.name}
+                </span>
+              ) : (
+                <Link
+                  href={crumb.path}
+                  className="hover:text-ink transition-colors underline underline-offset-4 decoration-terracotta/50"
+                >
+                  {crumb.name}
+                </Link>
+              )}
             </span>
-          </>
-        )}
-        {product.department && (
-          <>
-            <span>/</span>
-            <span className="capitalize text-ink font-medium">
-              {product.department}
-            </span>
-          </>
-        )}
-        {product.subcategory && (
-          <>
-            <span>/</span>
-            <span className="capitalize text-ink font-medium">
-              {product.subcategory}
-            </span>
-          </>
-        )}
-        <span>/</span>
-        <span className="font-medium text-ink truncate max-w-xs">
-          {product.title}
-        </span>
+          );
+        })}
       </nav>
 
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">

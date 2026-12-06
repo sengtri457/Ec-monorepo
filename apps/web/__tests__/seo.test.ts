@@ -6,6 +6,7 @@ import {
   buildOrganizationJsonLd,
   buildWebSiteJsonLd,
   buildBreadcrumbJsonLd,
+  buildCollectionPageJsonLd,
   serializeJsonLd,
   NO_INDEX_METADATA,
 } from "@/lib/seo";
@@ -55,29 +56,72 @@ describe("seo utilities", () => {
     expect(absoluteUrl("https://cdn.example.com/img.webp")).toBe("https://cdn.example.com/img.webp");
   });
 
-  it("builds Product JSON-LD with USD offer and stock availability", () => {
-    const ld = buildProductJsonLd(sampleProduct);
+  it("builds Product JSON-LD with gallery images, merchant shipping/returns, and AggregateOffer for varied variants", () => {
+    const ld = buildProductJsonLd({
+      ...sampleProduct,
+      fabric: "100% Organic Cotton",
+      images: [
+        { id: 1, imageUrl: "/collection/rack-grey-hoodie.webp", isPrimary: true },
+        { id: 2, imageUrl: "/collection/ctrl-hoodie.webp", isPrimary: false },
+      ],
+    });
     expect(ld["@type"]).toBe("Product");
     expect(ld.name).toBe("Heavyweight Organic Tee");
-    expect(ld.image).toBe("https://clothes.example.com/collection/rack-grey-hoodie.webp");
-    expect(ld.offers.price).toBe("28.50");
-    expect(ld.offers.priceCurrency).toBe("USD");
-    expect(ld.offers.availability).toBe("https://schema.org/InStock");
-    expect(ld.offers.url).toBe("https://clothes.example.com/products/heavyweight-organic-tee");
+    expect(ld.url).toBe("https://clothes.example.com/products/heavyweight-organic-tee");
+    expect(ld.category).toBe("T-Shirts");
+    expect(ld.material).toBe("100% Organic Cotton");
+    expect(ld.image).toEqual([
+      "https://clothes.example.com/collection/rack-grey-hoodie.webp",
+      "https://clothes.example.com/collection/ctrl-hoodie.webp",
+    ]);
+    const singleOffer = ld.offers as Record<string, unknown>;
+    expect(singleOffer["@type"]).toBe("Offer");
+    expect(singleOffer.price).toBe("28.50");
+    expect(singleOffer.priceCurrency).toBe("USD");
+    expect(singleOffer.availability).toBe("https://schema.org/InStock");
+    expect(singleOffer.itemCondition).toBe("https://schema.org/NewCondition");
+    expect(singleOffer.url).toBe("https://clothes.example.com/products/heavyweight-organic-tee");
+    expect(singleOffer.shippingDetails).toBeTruthy();
+    expect((singleOffer.hasMerchantReturnPolicy as Record<string, unknown>)?.merchantReturnDays).toBe(30);
 
     const outOfStock = buildProductJsonLd({ ...sampleProduct, stock: 0 });
-    expect(outOfStock.offers.availability).toBe("https://schema.org/OutOfStock");
+    expect((outOfStock.offers as Record<string, unknown>).availability).toBe("https://schema.org/OutOfStock");
+
+    const multiPrice = buildProductJsonLd({
+      ...sampleProduct,
+      variants: [
+        { id: 1, productId: 42, sku: "TEE-S", price: 28.5, stock: 4 },
+        { id: 2, productId: 42, sku: "TEE-XL", price: 34, stock: 2 },
+      ],
+    });
+    const aggOffer = multiPrice.offers as Record<string, unknown>;
+    expect(aggOffer["@type"]).toBe("AggregateOffer");
+    expect(aggOffer.lowPrice).toBe("28.50");
+    expect(aggOffer.highPrice).toBe("34.00");
+    expect(aggOffer.offerCount).toBe(2);
   });
 
-  it("builds Organization, WebSite, and BreadcrumbList JSON-LD and escapes script tags", () => {
+  it("builds Organization/ClothingStore, WebSite, CollectionPage, and BreadcrumbList JSON-LD and escapes script tags", () => {
     const org = buildOrganizationJsonLd();
-    expect(org["@type"]).toBe("Organization");
+    expect(org["@type"]).toEqual(["Organization", "ClothingStore"]);
     expect(org.url).toBe("https://clothes.example.com");
+    expect(org.address.addressLocality).toBe("Phnom Penh");
+    expect(org.address.addressCountry).toBe("KH");
+    expect(org.contactPoint.telephone).toBe("+85512345678");
+    expect(org.sameAs).toContain("https://t.me/clothesconcierge");
 
     const site = buildWebSiteJsonLd();
     expect(site["@type"]).toBe("WebSite");
     expect(site.potentialAction.target).toBe(
       "https://clothes.example.com/catalog?search={search_term_string}"
+    );
+
+    const collection = buildCollectionPageJsonLd("Men's Apparel", "/catalog?audience=men", [sampleProduct]);
+    expect(collection["@type"]).toBe("CollectionPage");
+    expect(collection.url).toBe("https://clothes.example.com/catalog?audience=men");
+    expect(collection.mainEntity["@type"]).toBe("ItemList");
+    expect(collection.mainEntity.itemListElement[0].url).toBe(
+      "https://clothes.example.com/products/heavyweight-organic-tee"
     );
 
     const crumbs = buildBreadcrumbJsonLd([
