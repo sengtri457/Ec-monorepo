@@ -22,15 +22,22 @@ const DEPT_LABELS: Record<string, string> = {
 export async function generateMetadata({
   searchParams,
 }: {
-  searchParams?: Promise<{ audience?: string; dept?: string }>;
+  searchParams?: Promise<{ audience?: string; dept?: string; subcategory?: string }>;
 }): Promise<Metadata> {
   const resolved = searchParams ? await searchParams : {};
-  const audienceLabel = resolved.audience
-    ? AUDIENCE_LABELS[resolved.audience.toLowerCase()]
-    : undefined;
-  const deptLabel = resolved.dept
-    ? DEPT_LABELS[resolved.dept.toLowerCase()]
-    : undefined;
+  const audienceKey = resolved.audience?.toLowerCase();
+  const deptKey = resolved.dept?.toLowerCase();
+  const audienceLabel = audienceKey ? AUDIENCE_LABELS[audienceKey] : undefined;
+  const deptLabel = deptKey ? DEPT_LABELS[deptKey] : undefined;
+
+  const ogQuery = new URLSearchParams();
+  if (audienceLabel && audienceKey) ogQuery.set("audience", audienceKey);
+  if (deptLabel && deptKey) ogQuery.set("dept", deptKey);
+  if (resolved.subcategory && resolved.subcategory !== "all") {
+    ogQuery.set("subcategory", resolved.subcategory);
+  }
+  const ogQs = ogQuery.toString();
+  const ogUrl = ogQs ? `/catalog?${ogQs}` : "/catalog";
 
   const heading = [audienceLabel, deptLabel].filter(Boolean).join(" ") || "All Products";
   const description =
@@ -46,7 +53,8 @@ export async function generateMetadata({
     },
     openGraph: {
       type: "website",
-      url: "/catalog",
+      locale: "en_US",
+      url: ogUrl,
       siteName: SITE_NAME,
       title: `${heading} | ${SITE_NAME}`,
       description,
@@ -55,7 +63,8 @@ export async function generateMetadata({
           url: "/opengraph-image",
           width: 1200,
           height: 630,
-          alt: `${heading} — ${SITE_NAME}`,
+          type: "image/png",
+          alt: `${heading} - ${SITE_NAME}`,
         },
       ],
     },
@@ -63,7 +72,12 @@ export async function generateMetadata({
       card: "summary_large_image",
       title: `${heading} | ${SITE_NAME}`,
       description,
-      images: ["/opengraph-image"],
+      images: [
+        {
+          url: "/opengraph-image",
+          alt: `${heading} - ${SITE_NAME}`,
+        },
+      ],
     },
   };
 }

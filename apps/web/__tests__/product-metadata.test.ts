@@ -21,6 +21,7 @@ vi.mock("@/components/CatalogClient", () => ({ default: () => null }));
 import { permanentRedirect } from "next/navigation";
 import { fetchProductDetail } from "@/lib/api";
 import ProductPage, { generateMetadata as generateProductMetadata } from "@/app/products/[id]/page";
+import ProductOpenGraphImage from "@/app/products/[id]/opengraph-image";
 import { generateMetadata as generateCatalogMetadata } from "@/app/catalog/page";
 
 const mockedFetchProductDetail = vi.mocked(fetchProductDetail);
@@ -54,26 +55,49 @@ describe("product and catalog generateMetadata", () => {
     }
   });
 
-  it("generates dynamic OG, Twitter, canonical, and product price meta tags", async () => {
+  it("generates dynamic OG, Twitter, canonical, and product price/availability meta tags", async () => {
     mockedFetchProductDetail.mockResolvedValueOnce(mockProduct);
     const meta = await generateProductMetadata({ params: Promise.resolve({ id: "7" }) });
 
     expect(meta.title).toBe("Washed Linen Shirt");
     expect(meta.alternates?.canonical).toBe("/products/washed-linen-shirt");
     expect(meta.openGraph?.title).toContain("Washed Linen Shirt");
+    expect(meta.openGraph?.locale).toBe("en_US");
     expect(meta.openGraph?.images).toEqual([
       {
-        url: "https://clothes.example.com/collection/rack-corduroy-shirt.webp",
+        url: "https://clothes.example.com/products/washed-linen-shirt/opengraph-image",
+        width: 1200,
+        height: 630,
+        type: "image/png",
         alt: "Washed Linen Shirt",
       },
     ]);
-    const twitter = meta.twitter as { card?: string; images?: string[] } | undefined;
+    const twitter = meta.twitter as {
+      card?: string;
+      images?: Array<{ url: string; alt?: string }>;
+    } | undefined;
     expect(twitter?.card).toBe("summary_large_image");
     expect(twitter?.images).toEqual([
-      "https://clothes.example.com/collection/rack-corduroy-shirt.webp",
+      {
+        url: "https://clothes.example.com/products/washed-linen-shirt/opengraph-image",
+        alt: "Washed Linen Shirt",
+      },
     ]);
     expect(meta.other?.["product:price:amount"]).toBe("45.00");
     expect(meta.other?.["product:price:currency"]).toBe("USD");
+    expect(meta.other?.["product:availability"]).toBe("instock");
+    expect(meta.other?.["product:brand"]).toBe("Clothes™");
+
+    mockedFetchProductDetail.mockResolvedValueOnce({ ...mockProduct, stock: 0 });
+    const oosMeta = await generateProductMetadata({ params: Promise.resolve({ id: "7" }) });
+    expect(oosMeta.other?.["product:availability"]).toBe("oos");
+  });
+
+  it("renders a 1200x630 PNG ImageResponse for product Open Graph card", async () => {
+    mockedFetchProductDetail.mockResolvedValueOnce(mockProduct);
+    const response = await ProductOpenGraphImage({ params: Promise.resolve({ id: "7" }) });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("image/png");
   });
 
   it("returns noindex metadata when product does not exist", async () => {
@@ -83,13 +107,14 @@ describe("product and catalog generateMetadata", () => {
     expect(meta.robots).toEqual({ index: false, follow: false });
   });
 
-  it("generates filter-aware catalog metadata with canonical and OG tags", async () => {
+  it("generates filter-aware catalog metadata with canonical and query-preserving OG URL", async () => {
     const baseMeta = await generateCatalogMetadata({
       searchParams: Promise.resolve({}),
     });
     expect(baseMeta.title).toBe("All Products");
     expect(baseMeta.alternates?.canonical).toBe("/catalog");
     expect(baseMeta.openGraph?.url).toBe("/catalog");
+    expect(baseMeta.openGraph?.locale).toBe("en_US");
 
     const menMeta = await generateCatalogMetadata({
       searchParams: Promise.resolve({ audience: "men", dept: "shoes" }),
@@ -97,6 +122,8 @@ describe("product and catalog generateMetadata", () => {
     expect(String(menMeta.title)).toContain("Men");
     expect(String(menMeta.title)).toContain("Shoes");
     expect(menMeta.alternates?.canonical).toBe("/catalog");
+    expect(menMeta.openGraph?.url).toBe("/catalog?audience=men&dept=shoes");
+    expect(menMeta.openGraph?.locale).toBe("en_US");
   });
 
   it("permanently redirects numeric product IDs to canonical slug URLs", async () => {

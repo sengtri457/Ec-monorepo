@@ -38,9 +38,10 @@ export async function generateMetadata({
   const priceFormatted = Number(product.price).toFixed(2);
   const description = (
     product.description?.trim() ||
-    `${product.title} — ${product.category || "Apparel"}${product.fabric ? ` in ${product.fabric}` : ""}. $${priceFormatted} USD with express Cambodia delivery.`
+    `${product.title} - ${product.category || "Apparel"}${product.fabric ? ` in ${product.fabric}` : ""}. $${priceFormatted} USD with express Cambodia delivery.`
   ).slice(0, 160);
-  const imageUrl = absoluteUrl(product.thumbnail || "/opengraph-image");
+  const ogImageUrl = absoluteUrl(`${canonicalPath}/opengraph-image`);
+  const inStock = (product.stock ?? 0) > 0;
 
   return {
     title: product.title,
@@ -50,26 +51,37 @@ export async function generateMetadata({
     },
     openGraph: {
       type: "website",
+      locale: "en_US",
       url: canonicalPath,
       siteName: SITE_NAME,
-      title: `${product.title} — $${priceFormatted} USD | ${SITE_NAME}`,
+      title: `${product.title} - $${priceFormatted} USD | ${SITE_NAME}`,
       description,
       images: [
         {
-          url: imageUrl,
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          type: "image/png",
           alt: product.title,
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${product.title} — $${priceFormatted} USD`,
+      title: `${product.title} - $${priceFormatted} USD`,
       description,
-      images: [imageUrl],
+      images: [
+        {
+          url: ogImageUrl,
+          alt: product.title,
+        },
+      ],
     },
     other: {
       "product:price:amount": priceFormatted,
       "product:price:currency": "USD",
+      "product:availability": inStock ? "instock" : "oos",
+      "product:brand": SITE_NAME,
     },
   };
 }

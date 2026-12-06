@@ -115,8 +115,8 @@
 | Task 113 | SEO & OG: Fix Product API Pagination (`data.next`), Expose `updated_at` & `images[]`, and Enable ISR | Complete |
 | Task 114 | SEO & OG: Unify All Internal Product Links to `/products/<slug>` and Add `308` Permanent Redirect | Complete |
 | Task 115 | SEO & OG: Add Runtime `SITE_URL`, Fix Root `canonical`/`og:url` Leak, Manifest/Viewport/Verification & `noindex` `/wishlist` | Complete |
-| Task 116 | SEO & OG: Build Dynamic `1200x630` PNG Product OG Card (`products/[id]/opengraph-image.tsx`) and Fix OG/Twitter Metadata | In Progress |
-| Task 117 | SEO & OG: Harden `robots.ts`, `X-Robots-Tag` Headers, Admin `robots.ts`, and Kubernetes `SITE_URL` | Pending |
+| Task 116 | SEO & OG: Build Dynamic `1200x630` PNG Product OG Card (`products/[id]/opengraph-image.tsx`) and Fix OG/Twitter Metadata | Complete |
+| Task 117 | SEO & OG: Harden `robots.ts`, `X-Robots-Tag` Headers, Admin `robots.ts`, and Kubernetes `SITE_URL` | In Progress |
 | Task 118 | SEO & OG: Upgrade JSON-LD Structured Data (`Product` Merchant Listings, `Organization`/`ClothingStore`, Breadcrumbs, Catalog `ItemList`) | Pending |
 | Task 119 | SEO & OG: Convert Header Category Buttons to Crawlable `<Link>`, Fix Broken Links/Headings & SSR Filtered `/catalog` | Pending |
 | Task 120 | SEO & OG: Add E-E-A-T Trust & Policy Pages (`/about`, `/shipping-returns`, `/privacy`, `/terms`) and Tune Image Formats | Pending |
