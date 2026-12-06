@@ -5,6 +5,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Product } from "@/types";
 import { createSwingSystem, SwingSystem } from "@/lib/swing-system";
+import { getProductPath } from "@/lib/seo";
+import { getProductImageDimensions } from "@/lib/image-dimensions";
 
 interface PiecesListProps {
   products: Product[];
@@ -53,10 +55,15 @@ export default function PiecesList({ products }: PiecesListProps) {
 
       <ol ref={listRef} className="divide-y divide-border">
         {products.map((piece, idx) => {
+          const dims = getProductImageDimensions(
+            piece.thumbnail,
+            piece.imageWidth,
+            piece.imageHeight,
+          );
           return (
             <li key={piece.id} data-cell="true">
               <Link
-                href={`/products/${piece.id}`}
+                href={getProductPath(piece)}
                 onPointerEnter={(e) => handlePointerEnter(idx, e)}
                 onFocus={() => handlePointerEnter(idx)}
                 className="group grid grid-cols-[3.5rem_1fr_auto] sm:grid-cols-[4.5rem_1fr_auto] items-center gap-x-3.5 sm:gap-x-5 py-4 sm:py-5 outline-none transition-colors hover:bg-paper focus-visible:bg-paper md:grid-cols-[6rem_1.3fr_1fr_8rem_auto] md:gap-x-8 px-2 -mx-2 rounded-sm"
@@ -66,8 +73,8 @@ export default function PiecesList({ products }: PiecesListProps) {
                   <span data-swing="true" className="garment-swing h-full">
                     <Image
                       src={piece.thumbnail}
-                      width={piece.imageWidth || 682}
-                      height={piece.imageHeight || 961}
+                      width={dims.width}
+                      height={dims.height}
                       alt={piece.title}
                       sizes="6rem"
                       className="h-full w-auto object-contain"

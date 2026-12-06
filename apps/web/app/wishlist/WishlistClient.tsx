@@ -57,6 +57,7 @@ export default function WishlistClient() {
         {
           id: `${item.productId}-${chosenSize}`,
           productId: item.productId,
+          productSlug: item.productSlug,
           sku: `CLO-${item.productId.toString().padStart(4, "0")}`,
           selectedSize: chosenSize,
           title: item.title,
@@ -85,6 +86,7 @@ export default function WishlistClient() {
           {
             id: `${item.productId}-${chosenSize}`,
             productId: item.productId,
+            productSlug: item.productSlug,
             sku: `CLO-${item.productId.toString().padStart(4, "0")}`,
             selectedSize: chosenSize,
             title: item.title,
@@ -411,7 +413,7 @@ export default function WishlistClient() {
                 <div>
                   {/* Image Container with Badges */}
                   <div className="relative aspect-[3/4] w-full overflow-hidden bg-canvas">
-                    <Link href={`/products/${item.productId}`}>
+                    <Link href={`/products/${encodeURIComponent(item.productSlug || String(item.productId))}`}>
                       <Image
                         src={item.thumbnail}
                         alt={item.title}
@@ -462,7 +464,7 @@ export default function WishlistClient() {
                       )}
                     </div>
 
-                    <Link href={`/products/${item.productId}`}>
+                    <Link href={`/products/${encodeURIComponent(item.productSlug || String(item.productId))}`}>
                       <h3 className="type-display mt-1 text-sm font-semibold text-ink line-clamp-1 group-hover:underline">
                         {item.title}
                       </h3>

@@ -2,7 +2,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { fetchProductDetail } from "@/lib/api";
 import AddToCartButton from "@/components/AddToCartButton";
 import JsonLd from "@/components/JsonLd";
@@ -10,11 +10,12 @@ import {
   absoluteUrl,
   buildBreadcrumbJsonLd,
   buildProductJsonLd,
+  getProductPath,
   NO_INDEX_METADATA,
   SITE_NAME,
 } from "@/lib/seo";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 const getCachedProduct = cache((id: string) => fetchProductDetail(id));
 
@@ -33,13 +34,14 @@ export async function generateMetadata({
     };
   }
 
-  const canonicalPath = `/products/${product.slug || product.id}`;
+  const canonicalPath = getProductPath(product);
   const priceFormatted = Number(product.price).toFixed(2);
   const description = (
     product.description?.trim() ||
-    `${product.title} — ${product.category || "Apparel"}${product.fabric ? ` in ${product.fabric}` : ""}. $${priceFormatted} USD with express Cambodia delivery.`
+    `${product.title} - ${product.category || "Apparel"}${product.fabric ? ` in ${product.fabric}` : ""}. $${priceFormatted} USD with express Cambodia delivery.`
   ).slice(0, 160);
-  const imageUrl = absoluteUrl(product.thumbnail || "/opengraph-image");
+  const ogImageUrl = absoluteUrl(`${canonicalPath}/opengraph-image`);
+  const inStock = (product.stock ?? 0) > 0;
 
   return {
     title: product.title,
@@ -49,26 +51,37 @@ export async function generateMetadata({
     },
     openGraph: {
       type: "website",
+      locale: "en_US",
       url: canonicalPath,
       siteName: SITE_NAME,
-      title: `${product.title} — $${priceFormatted} USD | ${SITE_NAME}`,
+      title: `${product.title} - $${priceFormatted} USD | ${SITE_NAME}`,
       description,
       images: [
         {
-          url: imageUrl,
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          type: "image/png",
           alt: product.title,
         },
       ],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${product.title} — $${priceFormatted} USD`,
+      title: `${product.title} - $${priceFormatted} USD`,
       description,
-      images: [imageUrl],
+      images: [
+        {
+          url: ogImageUrl,
+          alt: product.title,
+        },
+      ],
     },
     other: {
       "product:price:amount": priceFormatted,
       "product:price:currency": "USD",
+      "product:availability": inStock ? "instock" : "oos",
+      "product:brand": SITE_NAME,
     },
   };
 }
@@ -85,12 +98,28 @@ export default async function ProductPage({
     notFound();
   }
 
-  const canonicalPath = `/products/${product.slug || product.id}`;
-  const breadcrumbs = [
+  if (/^\d+$/.test(id) && product.slug && product.slug !== id) {
+    permanentRedirect(getProductPath(product));
+  }
+
+  const canonicalPath = getProductPath(product);
+  const breadcrumbs: Array<{ name: string; path: string }> = [
     { name: "Home", path: "/" },
     { name: "Catalog", path: "/catalog" },
-    { name: product.title, path: canonicalPath },
   ];
+  if (product.audience && product.audience !== "all") {
+    breadcrumbs.push({
+      name: product.audience.charAt(0).toUpperCase() + product.audience.slice(1),
+      path: `/catalog?audience=${encodeURIComponent(product.audience)}`,
+    });
+  }
+  if (product.department && product.department !== "all") {
+    breadcrumbs.push({
+      name: product.department.charAt(0).toUpperCase() + product.department.slice(1),
+      path: `/catalog?dept=${encodeURIComponent(product.department)}`,
+    });
+  }
+  breadcrumbs.push({ name: product.title, path: canonicalPath });
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 bg-backdrop text-ink">
@@ -98,44 +127,26 @@ export default async function ProductPage({
       <JsonLd data={buildBreadcrumbJsonLd(breadcrumbs)} />
       {/* Editorial Breadcrumb */}
       <nav aria-label="Breadcrumb" className="mb-8 flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-        <Link href="/" className="hover:text-ink transition-colors underline underline-offset-4 decoration-terracotta">
-          Home
-        </Link>
-        <span>/</span>
-        <Link
-          href="/catalog"
-          className="hover:text-ink transition-colors"
-        >
-          Catalog
-        </Link>
-        {product.audience && (
-          <>
-            <span>/</span>
-            <span className="capitalize text-ink font-medium">
-              {product.audience}
+        {breadcrumbs.map((crumb, idx) => {
+          const isLast = idx === breadcrumbs.length - 1;
+          return (
+            <span key={crumb.path} className="inline-flex items-center gap-2">
+              {idx > 0 && <span aria-hidden="true">/</span>}
+              {isLast ? (
+                <span className="font-medium text-ink truncate max-w-xs">
+                  {crumb.name}
+                </span>
+              ) : (
+                <Link
+                  href={crumb.path}
+                  className="hover:text-ink transition-colors underline underline-offset-4 decoration-terracotta/50"
+                >
+                  {crumb.name}
+                </Link>
+              )}
             </span>
-          </>
-        )}
-        {product.department && (
-          <>
-            <span>/</span>
-            <span className="capitalize text-ink font-medium">
-              {product.department}
-            </span>
-          </>
-        )}
-        {product.subcategory && (
-          <>
-            <span>/</span>
-            <span className="capitalize text-ink font-medium">
-              {product.subcategory}
-            </span>
-          </>
-        )}
-        <span>/</span>
-        <span className="font-medium text-ink truncate max-w-xs">
-          {product.title}
-        </span>
+          );
+        })}
       </nav>
 
       <div className="grid grid-cols-1 gap-12 lg:grid-cols-12">

@@ -12,6 +12,7 @@ import {
   DeliveryShipment,
 } from "@/types";
 import { apiClient, API_BASE, getApiBase } from "@/lib/apiClient";
+import { getProductImageDimensions } from "@/lib/image-dimensions";
 export { API_BASE, getApiBase };
 
 interface DjangoVariantResponse {
@@ -52,6 +53,7 @@ interface DjangoProductResponse {
   stock?: number;
   variants?: DjangoVariantResponse[];
   images?: { id: number; image_url: string; alt_text?: string; is_primary?: boolean }[];
+  updated_at?: string;
 }
 
 export function transformDjangoProduct(item: DjangoProductResponse): Product {
@@ -74,6 +76,17 @@ export function transformDjangoProduct(item: DjangoProductResponse): Product {
       ? item.category.name
       : item.category_name || item.category || "Clothes";
 
+  const images = (item.images || [])
+    .filter((img) => Boolean(img.image_url))
+    .map((img) => ({
+      id: img.id,
+      imageUrl: img.image_url,
+      altText: img.alt_text,
+      isPrimary: img.is_primary,
+    }));
+
+  const dims = getProductImageDimensions(item.thumbnail);
+
   return {
     id: item.id,
     slug: item.slug,
@@ -82,6 +95,8 @@ export function transformDjangoProduct(item: DjangoProductResponse): Product {
     price: typeof item.price === "string" ? parseFloat(item.price) : item.price,
     stock: item.total_stock ?? item.stock ?? 20,
     thumbnail: item.thumbnail,
+    imageWidth: dims.width,
+    imageHeight: dims.height,
     category: categoryName,
     department: item.department as Department | undefined,
     audience: item.audience as Audience | undefined,
@@ -89,12 +104,14 @@ export function transformDjangoProduct(item: DjangoProductResponse): Product {
     fabric: item.fabric,
     sizes: sizes.length > 0 ? sizes : undefined,
     variants: variants.length > 0 ? variants : undefined,
+    images: images.length > 0 ? images : undefined,
+    updatedAt: item.updated_at,
   };
 }
 
 /**
  * Fetch all catalog products strictly from the backend Django microservice.
- * No local json array fallback.
+ * Follows DRF pagination links so sitemap and catalog receive every product.
  */
 export async function fetchCatalogProducts(params?: {
   department?: string;
@@ -112,18 +129,46 @@ export async function fetchCatalogProducts(params?: {
       });
     }
 
-    const res = await fetch(`${getApiBase()}/catalog/products/?${query.toString()}`, {
-      headers: { Accept: "application/json" },
-      cache: "no-store",
-    });
+    const baseCatalogUrl = `${getApiBase()}/catalog/products/`;
+    const qs = query.toString();
+    let nextUrl: string | null = qs ? `${baseCatalogUrl}?${qs}` : baseCatalogUrl;
+    const allResults: DjangoProductResponse[] = [];
+    const MAX_PAGES = 20;
 
-    if (!res.ok) {
-      throw new Error(`Backend responded with HTTP ${res.status}`);
+    for (let page = 0; page < MAX_PAGES && nextUrl; page++) {
+      const currentUrl: string = nextUrl;
+      const res: Response = await fetch(currentUrl, {
+        headers: { Accept: "application/json" },
+        next: { revalidate: 60 },
+      });
+
+      if (!res.ok) {
+        throw new Error(`Backend responded with HTTP ${res.status}`);
+      }
+
+      const data = (await res.json()) as {
+        next?: string | null;
+        results?: DjangoProductResponse[];
+      } | DjangoProductResponse[];
+      const pageResults: DjangoProductResponse[] = Array.isArray(data)
+        ? data
+        : data.results || [];
+      allResults.push(...pageResults);
+
+      const rawNext = !Array.isArray(data) ? data.next : null;
+      if (typeof rawNext === "string" && rawNext.trim()) {
+        try {
+          const parsedNext = new URL(rawNext, baseCatalogUrl);
+          nextUrl = `${baseCatalogUrl}${parsedNext.search}`;
+        } catch {
+          nextUrl = null;
+        }
+      } else {
+        nextUrl = null;
+      }
     }
 
-    const data = await res.json();
-    const results: DjangoProductResponse[] = data.results || (Array.isArray(data) ? data : []);
-    return results.map(transformDjangoProduct);
+    return allResults.map(transformDjangoProduct);
   } catch (error) {
     console.error("Failed to fetch catalog from backend microservice:", error);
     return [];
@@ -137,7 +182,7 @@ export async function fetchProductDetail(slugOrId: string | number): Promise<Pro
   try {
     const res = await fetch(`${getApiBase()}/catalog/products/${slugOrId}/`, {
       headers: { Accept: "application/json" },
-      cache: "no-store",
+      next: { revalidate: 60 },
     });
 
     if (!res.ok) {

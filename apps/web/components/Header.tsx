@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useWishlist } from "@/context/WishlistContext";
@@ -17,7 +18,19 @@ interface FilterParams {
   sort?: string;
 }
 
+function buildCatalogHref(params: FilterParams): string {
+  const searchParams = new URLSearchParams();
+  if (params.audience) searchParams.set("audience", params.audience);
+  if (params.dept) searchParams.set("dept", params.dept);
+  if (params.subcategory) searchParams.set("subcategory", params.subcategory);
+  if (params.search) searchParams.set("q", params.search);
+  if (params.sort) searchParams.set("sort", params.sort);
+  const queryString = searchParams.toString();
+  return queryString ? `/catalog?${queryString}` : "/catalog";
+}
+
 export default function Header() {
+  const router = useRouter();
   const { itemCount, isLoaded, openDrawer } = useCart();
   const { user, isLoaded: isAuthLoaded } = useAuth();
   const {
@@ -93,38 +106,19 @@ export default function Header() {
     }, 150);
   };
 
-  const navigateFilter = (params: FilterParams) => {
+  const closeAllMenus = () => {
     setActiveMenu(null);
     setIsMobileMenuOpen(false);
     setIsSearchOpen(false);
-
-    if (typeof window === "undefined") return;
-
-    const searchParams = new URLSearchParams();
-    if (params.audience) searchParams.set("audience", params.audience);
-    if (params.dept) searchParams.set("dept", params.dept);
-    if (params.subcategory) searchParams.set("subcategory", params.subcategory);
-    if (params.search) searchParams.set("q", params.search);
-    if (params.sort) searchParams.set("sort", params.sort);
-
-    const queryString = searchParams.toString();
-    const destinationUrl = queryString
-      ? `/catalog?${queryString}`
-      : `/catalog`;
-
-    if (window.location.pathname === "/catalog") {
-      window.history.pushState({}, "", destinationUrl);
-      window.dispatchEvent(new Event("clothes:navigate-filter"));
-    } else {
-      window.location.href = destinationUrl;
-    }
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
-    navigateFilter({ search: searchQuery.trim() });
+    const href = buildCatalogHref({ search: searchQuery.trim() });
+    closeAllMenus();
     setSearchQuery("");
+    router.push(href);
   };
 
   return (
@@ -225,16 +219,14 @@ export default function Header() {
                   "Kampot Robe",
                   "Khmer Kroma",
                 ].map((tag) => (
-                  <button
+                  <Link
                     key={tag}
-                    type="button"
-                    onClick={() => {
-                      navigateFilter({ search: tag });
-                    }}
+                    href={buildCatalogHref({ search: tag })}
+                    onClick={closeAllMenus}
                     className="rounded-full border border-border bg-canvas/50 px-2.5 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-ink hover:bg-canvas cursor-pointer"
                   >
                     {tag}
-                  </button>
+                  </Link>
                 ))}
               </div>
             </div>
@@ -314,9 +306,9 @@ export default function Header() {
                 className="relative"
                 onMouseEnter={() => handleMouseEnter("men")}
               >
-                <button
-                  type="button"
-                  onClick={() => navigateFilter({ audience: "men" })}
+                <Link
+                  href={buildCatalogHref({ audience: "men" })}
+                  onClick={closeAllMenus}
                   className={`px-3 py-4 transition-colors hover:text-ink flex items-center gap-1 cursor-pointer ${
                     activeMenu === "men" ? "text-ink font-semibold" : ""
                   }`}
@@ -327,7 +319,7 @@ export default function Header() {
                   >
                     ▾
                   </span>
-                </button>
+                </Link>
               </div>
 
               {/* 3. Women Mega-Menu Trigger */}
@@ -335,9 +327,9 @@ export default function Header() {
                 className="relative"
                 onMouseEnter={() => handleMouseEnter("women")}
               >
-                <button
-                  type="button"
-                  onClick={() => navigateFilter({ audience: "women" })}
+                <Link
+                  href={buildCatalogHref({ audience: "women" })}
+                  onClick={closeAllMenus}
                   className={`px-3 py-4 transition-colors hover:text-ink flex items-center gap-1 cursor-pointer ${
                     activeMenu === "women" ? "text-ink font-semibold" : ""
                   }`}
@@ -348,7 +340,7 @@ export default function Header() {
                   >
                     ▾
                   </span>
-                </button>
+                </Link>
               </div>
 
               {/* 4. Footwear Mega-Menu Trigger */}
@@ -356,9 +348,9 @@ export default function Header() {
                 className="relative"
                 onMouseEnter={() => handleMouseEnter("footwear")}
               >
-                <button
-                  type="button"
-                  onClick={() => navigateFilter({ dept: "shoes" })}
+                <Link
+                  href={buildCatalogHref({ dept: "shoes" })}
+                  onClick={closeAllMenus}
                   className={`px-3 py-4 transition-colors hover:text-ink flex items-center gap-1 cursor-pointer ${
                     activeMenu === "footwear" ? "text-ink font-semibold" : ""
                   }`}
@@ -369,7 +361,7 @@ export default function Header() {
                   >
                     ▾
                   </span>
-                </button>
+                </Link>
               </div>
 
               {/* 5. Editorial / Lookbook */}
@@ -381,16 +373,16 @@ export default function Header() {
               </Link>
 
               {/* 6. Archive / Clearance with Badge */}
-              <button
-                type="button"
-                onClick={() => navigateFilter({ sort: "price-asc" })}
+              <Link
+                href={buildCatalogHref({ sort: "price-asc" })}
+                onClick={closeAllMenus}
                 className="px-3 py-4 transition-colors hover:text-ink flex items-center gap-1.5 cursor-pointer"
               >
                 <span>Archive</span>
                 <span className="rounded bg-terracotta/10 px-1.5 py-0.5 text-[9px] font-semibold text-terracotta">
                   Sale
                 </span>
-              </button>
+              </Link>
             </nav>
           </div>
 
@@ -494,7 +486,7 @@ export default function Header() {
                 Saved
               </span>
               {isWishlistLoaded && wishlistCount > 0 && (
-                <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-ctrl-red px-1 text-[10px] font-bold text-paper tabular-nums">
+                <span className="pointer-events-none absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-ctrl-red px-1 text-[10px] font-bold text-paper tabular-nums shadow-xs">
                   {wishlistCount}
                 </span>
               )}
@@ -525,7 +517,7 @@ export default function Header() {
                 Bag
               </span>
               {isLoaded && itemCount > 0 && (
-                <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-ctrl-red px-1 text-[10px] font-bold text-paper tabular-nums">
+                <span className="pointer-events-none absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-ctrl-red px-1 text-[10px] font-bold text-paper tabular-nums shadow-xs">
                   {itemCount}
                 </span>
               )}
@@ -554,53 +546,49 @@ export default function Header() {
                     </h3>
                     <ul className="space-y-2.5 text-xs">
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "men",
-                              subcategory: "tshirt",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "men",
+                            subcategory: "tshirt",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Heavyweight Long-Staple Tees
-                        </button>
+                        </Link>
                       </li>
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "men",
-                              subcategory: "sweater",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "men",
+                            subcategory: "sweater",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Thermal Knitwear &amp; Sweaters
-                        </button>
+                        </Link>
                       </li>
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "men",
-                              subcategory: "hoodies",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "men",
+                            subcategory: "hoodies",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           French Terry Relaxed Hoodies
-                        </button>
+                        </Link>
                       </li>
                       <li className="pt-2">
-                        <button
-                          onClick={() =>
-                            navigateFilter({ audience: "men", dept: "clothes" })
-                          }
+                        <Link
+                          href={buildCatalogHref({ audience: "men", dept: "clothes" })}
+                          onClick={closeAllMenus}
                           className="text-[11px] font-semibold text-ctrl-red hover:underline block text-left"
                         >
                           View All Men&apos;s Apparel &rarr;
-                        </button>
+                        </Link>
                       </li>
                     </ul>
                   </div>
@@ -611,48 +599,46 @@ export default function Header() {
                     </h3>
                     <ul className="space-y-2.5 text-xs">
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "men",
-                              subcategory: "sweater",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "men",
+                            subcategory: "sweater",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Double Pleated Raw Denim
-                        </button>
+                        </Link>
                       </li>
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({ audience: "men", dept: "shoes" })
-                          }
+                        <Link
+                          href={buildCatalogHref({ audience: "men", dept: "shoes" })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Curated Footwear &amp; Icons
-                        </button>
+                        </Link>
                       </li>
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "men",
-                              dept: "accessories",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "men",
+                            dept: "accessories",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Signature Leather Accessories
-                        </button>
+                        </Link>
                       </li>
                       <li className="pt-2">
-                        <button
-                          onClick={() => navigateFilter({ audience: "men" })}
+                        <Link
+                          href={buildCatalogHref({ audience: "men" })}
+                          onClick={closeAllMenus}
                           className="text-[11px] font-semibold text-ctrl-red hover:underline block text-left"
                         >
                           Complete Men&apos;s Catalog &rarr;
-                        </button>
+                        </Link>
                       </li>
                     </ul>
                   </div>
@@ -670,18 +656,14 @@ export default function Header() {
                           Handcrafted raw denim jackets paired with waffle
                           thermal layers. Designed for understated poise.
                         </p>
-                        <button
-                          onClick={() => {
-                            setActiveMenu(null);
-                            const elem = document.getElementById("pieces");
-                            if (elem)
-                              elem.scrollIntoView({ behavior: "smooth" });
-                          }}
+                        <Link
+                          href="/#pieces"
+                          onClick={closeAllMenus}
                           className="type-label inline-flex items-center gap-1.5 text-xs text-ink hover:text-ctrl-red font-semibold pt-1"
                         >
                           <span>Explore Autumn Lookbook</span>
                           <span>&rarr;</span>
-                        </button>
+                        </Link>
                       </div>
 
                       <div className="relative h-28 w-24 shrink-0 overflow-hidden border border-border bg-paper">
@@ -707,56 +689,52 @@ export default function Header() {
                     </h3>
                     <ul className="space-y-2.5 text-xs">
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "women",
-                              subcategory: "tshirt",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "women",
+                            subcategory: "tshirt",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Organic Cotton Everyday Tees
-                        </button>
+                        </Link>
                       </li>
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "women",
-                              subcategory: "sweater",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "women",
+                            subcategory: "sweater",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Tactile Fine-Knit Sweaters
-                        </button>
+                        </Link>
                       </li>
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "women",
-                              subcategory: "hoodies",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "women",
+                            subcategory: "hoodies",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Cropped &amp; Oversized Layers
-                        </button>
+                        </Link>
                       </li>
                       <li className="pt-2">
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "women",
-                              dept: "clothes",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "women",
+                            dept: "clothes",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-[11px] font-semibold text-ctrl-red hover:underline block text-left"
                         >
                           View All Women&apos;s Tops &rarr;
-                        </button>
+                        </Link>
                       </li>
                     </ul>
                   </div>
@@ -767,48 +745,46 @@ export default function Header() {
                     </h3>
                     <ul className="space-y-2.5 text-xs">
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "women",
-                              dept: "clothes",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "women",
+                            dept: "clothes",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Relaxed Pleated Trousers
-                        </button>
+                        </Link>
                       </li>
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({ audience: "women", dept: "shoes" })
-                          }
+                        <Link
+                          href={buildCatalogHref({ audience: "women", dept: "shoes" })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Curated Low-Profile Trainers
-                        </button>
+                        </Link>
                       </li>
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              audience: "women",
-                              dept: "accessories",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            audience: "women",
+                            dept: "accessories",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Minimalist Wool Scarves &amp; Hats
-                        </button>
+                        </Link>
                       </li>
                       <li className="pt-2">
-                        <button
-                          onClick={() => navigateFilter({ audience: "women" })}
+                        <Link
+                          href={buildCatalogHref({ audience: "women" })}
+                          onClick={closeAllMenus}
                           className="text-[11px] font-semibold text-ctrl-red hover:underline block text-left"
                         >
                           Complete Women&apos;s Catalog &rarr;
-                        </button>
+                        </Link>
                       </li>
                     </ul>
                   </div>
@@ -826,18 +802,14 @@ export default function Header() {
                           Natural European linen and chemical-free dyes.
                           Silhouettes tailored to drape naturally day-to-night.
                         </p>
-                        <button
-                          onClick={() => {
-                            setActiveMenu(null);
-                            const elem = document.getElementById("pieces");
-                            if (elem)
-                              elem.scrollIntoView({ behavior: "smooth" });
-                          }}
+                        <Link
+                          href="/#pieces"
+                          onClick={closeAllMenus}
                           className="type-label inline-flex items-center gap-1.5 text-xs text-ink hover:text-ctrl-red font-semibold pt-1"
                         >
                           <span>Discover Capsule Pieces</span>
                           <span>&rarr;</span>
-                        </button>
+                        </Link>
                       </div>
 
                       <div className="relative h-28 w-24 shrink-0 overflow-hidden border border-border bg-paper">
@@ -863,51 +835,49 @@ export default function Header() {
                     </h3>
                     <ul className="space-y-2.5 text-xs">
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              dept: "shoes",
-                              subcategory: "lifestyle",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            dept: "shoes",
+                            subcategory: "lifestyle",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Low-Profile Retro Trainers
-                        </button>
+                        </Link>
                       </li>
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              dept: "shoes",
-                              subcategory: "running",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            dept: "shoes",
+                            subcategory: "running",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Heritage Runner Silhouettes
-                        </button>
+                        </Link>
                       </li>
                       <li>
-                        <button
-                          onClick={() =>
-                            navigateFilter({
-                              dept: "shoes",
-                              subcategory: "basketball",
-                            })
-                          }
+                        <Link
+                          href={buildCatalogHref({
+                            dept: "shoes",
+                            subcategory: "basketball",
+                          })}
+                          onClick={closeAllMenus}
                           className="text-ink hover:text-ctrl-red transition-colors block text-left"
                         >
                           Court Heritage Icons
-                        </button>
+                        </Link>
                       </li>
                       <li className="pt-2">
-                        <button
-                          onClick={() => navigateFilter({ dept: "shoes" })}
+                        <Link
+                          href={buildCatalogHref({ dept: "shoes" })}
+                          onClick={closeAllMenus}
                           className="text-[11px] font-semibold text-ctrl-red hover:underline block text-left"
                         >
                           View Entire Footwear Rack &rarr;
-                        </button>
+                        </Link>
                       </li>
                     </ul>
                   </div>
@@ -951,13 +921,14 @@ export default function Header() {
                           Hand-selected sneaker icons paired effortlessly with
                           our relaxed tailoring.
                         </p>
-                        <button
-                          onClick={() => navigateFilter({ dept: "shoes" })}
+                        <Link
+                          href={buildCatalogHref({ dept: "shoes" })}
+                          onClick={closeAllMenus}
                           className="type-label inline-flex items-center gap-1.5 text-xs text-ink hover:text-ctrl-red font-semibold pt-1"
                         >
                           <span>Shop Verified Footwear</span>
                           <span>&rarr;</span>
-                        </button>
+                        </Link>
                       </div>
 
                       <div className="relative h-28 w-24 shrink-0 overflow-hidden border border-border bg-paper">
@@ -1113,45 +1084,43 @@ export default function Header() {
                   </button>
                   {mobileAccordion === "men" && (
                     <div className="pl-3 pt-2 space-y-2 text-xs text-ink-soft">
-                      <button
-                        onClick={() =>
-                          navigateFilter({
-                            audience: "men",
-                            subcategory: "tshirt",
-                          })
-                        }
+                      <Link
+                        href={buildCatalogHref({
+                          audience: "men",
+                          subcategory: "tshirt",
+                        })}
+                        onClick={closeAllMenus}
                         className="block text-left py-1 hover:text-ink"
                       >
                         Long-Staple Tees
-                      </button>
-                      <button
-                        onClick={() =>
-                          navigateFilter({
-                            audience: "men",
-                            subcategory: "sweater",
-                          })
-                        }
+                      </Link>
+                      <Link
+                        href={buildCatalogHref({
+                          audience: "men",
+                          subcategory: "sweater",
+                        })}
+                        onClick={closeAllMenus}
                         className="block text-left py-1 hover:text-ink"
                       >
                         Thermal Sweaters &amp; Knits
-                      </button>
-                      <button
-                        onClick={() =>
-                          navigateFilter({
-                            audience: "men",
-                            subcategory: "hoodies",
-                          })
-                        }
+                      </Link>
+                      <Link
+                        href={buildCatalogHref({
+                          audience: "men",
+                          subcategory: "hoodies",
+                        })}
+                        onClick={closeAllMenus}
                         className="block text-left py-1 hover:text-ink"
                       >
                         French Terry Hoodies
-                      </button>
-                      <button
-                        onClick={() => navigateFilter({ audience: "men" })}
+                      </Link>
+                      <Link
+                        href={buildCatalogHref({ audience: "men" })}
+                        onClick={closeAllMenus}
                         className="block text-left py-1 font-semibold text-ctrl-red"
                       >
                         All Men&apos;s Silhouettes &rarr;
-                      </button>
+                      </Link>
                     </div>
                   )}
                 </div>
@@ -1173,34 +1142,33 @@ export default function Header() {
                   </button>
                   {mobileAccordion === "women" && (
                     <div className="pl-3 pt-2 space-y-2 text-xs text-ink-soft">
-                      <button
-                        onClick={() =>
-                          navigateFilter({
-                            audience: "women",
-                            subcategory: "tshirt",
-                          })
-                        }
+                      <Link
+                        href={buildCatalogHref({
+                          audience: "women",
+                          subcategory: "tshirt",
+                        })}
+                        onClick={closeAllMenus}
                         className="block text-left py-1 hover:text-ink"
                       >
                         Organic Cotton Tops
-                      </button>
-                      <button
-                        onClick={() =>
-                          navigateFilter({
-                            audience: "women",
-                            subcategory: "sweater",
-                          })
-                        }
+                      </Link>
+                      <Link
+                        href={buildCatalogHref({
+                          audience: "women",
+                          subcategory: "sweater",
+                        })}
+                        onClick={closeAllMenus}
                         className="block text-left py-1 hover:text-ink"
                       >
                         Fine-Knit Sweaters
-                      </button>
-                      <button
-                        onClick={() => navigateFilter({ audience: "women" })}
+                      </Link>
+                      <Link
+                        href={buildCatalogHref({ audience: "women" })}
+                        onClick={closeAllMenus}
                         className="block text-left py-1 font-semibold text-ctrl-red"
                       >
                         All Women&apos;s Silhouettes &rarr;
-                      </button>
+                      </Link>
                     </div>
                   )}
                 </div>
@@ -1222,34 +1190,33 @@ export default function Header() {
                   </button>
                   {mobileAccordion === "shoes" && (
                     <div className="pl-3 pt-2 space-y-2 text-xs text-ink-soft">
-                      <button
-                        onClick={() =>
-                          navigateFilter({
-                            dept: "shoes",
-                            subcategory: "lifestyle",
-                          })
-                        }
+                      <Link
+                        href={buildCatalogHref({
+                          dept: "shoes",
+                          subcategory: "lifestyle",
+                        })}
+                        onClick={closeAllMenus}
                         className="block text-left py-1 hover:text-ink"
                       >
                         Lifestyle Classics
-                      </button>
-                      <button
-                        onClick={() =>
-                          navigateFilter({
-                            dept: "shoes",
-                            subcategory: "running",
-                          })
-                        }
+                      </Link>
+                      <Link
+                        href={buildCatalogHref({
+                          dept: "shoes",
+                          subcategory: "running",
+                        })}
+                        onClick={closeAllMenus}
                         className="block text-left py-1 hover:text-ink"
                       >
                         Vintage Runners
-                      </button>
-                      <button
-                        onClick={() => navigateFilter({ dept: "shoes" })}
+                      </Link>
+                      <Link
+                        href={buildCatalogHref({ dept: "shoes" })}
+                        onClick={closeAllMenus}
                         className="block text-left py-1 font-semibold text-ctrl-red"
                       >
                         All Footwear &rarr;
-                      </button>
+                      </Link>
                     </div>
                   )}
                 </div>
@@ -1257,20 +1224,21 @@ export default function Header() {
                 {/* 5. Editorial & Archive */}
                 <Link
                   href="/#pieces"
-                  onClick={() => setIsMobileMenuOpen(false)}
+                  onClick={closeAllMenus}
                   className="block py-2 text-xs font-semibold uppercase tracking-wider text-ink"
                 >
                   Editorial Lookbook
                 </Link>
-                <button
-                  onClick={() => navigateFilter({ sort: "price-asc" })}
+                <Link
+                  href={buildCatalogHref({ sort: "price-asc" })}
+                  onClick={closeAllMenus}
                   className="flex items-center justify-between w-full py-2 text-xs font-semibold uppercase tracking-wider text-ink"
                 >
                   <span>Archive Clearance</span>
                   <span className="rounded bg-terracotta/10 px-1.5 py-0.5 text-[9px] font-semibold text-terracotta">
                     -30%
                   </span>
-                </button>
+                </Link>
               </div>
 
               {/* Drawer Bottom */}

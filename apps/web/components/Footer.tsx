@@ -41,10 +41,10 @@ export default function Footer() {
               </span>
             </div>
 
-            <h2 className="type-display text-[clamp(2.25rem,5.5vw,4.25rem)] leading-[0.94] text-paper">
+            <p className="type-display text-[clamp(2.25rem,5.5vw,4.25rem)] leading-[0.94] text-paper">
               Minimalism<br />
               in Everyday Wear<span className="text-ctrl-red">.</span>
-            </h2>
+            </p>
 
             <p className="max-w-xl text-sm leading-relaxed text-paper/70 font-sans">
               Accessible conscious luxury crafted for contemporary everyday living. Spun from breathable 280 GSM long-staple organic cotton, natural European flax linen, and structured silhouettes tailored for comfort and durability in Cambodia&apos;s climate.
@@ -60,9 +60,9 @@ export default function Footer() {
                 </span>
                 <span className="text-[10px] font-medium text-paper/40">EST. PHNOM PENH</span>
               </div>
-              <h3 className="mt-2 text-base font-medium text-paper">
+              <p className="mt-2 text-base font-medium text-paper">
                 Receive Early Access &amp; Editorial Drops
-              </h3>
+              </p>
               <p className="mt-1.5 text-xs text-paper/60 leading-relaxed font-sans">
                 Subscribe for private capsule drop alerts, priority restocks, and local styling advice. Enjoy 10% off your inaugural order.
               </p>
@@ -115,9 +115,9 @@ export default function Footer() {
         >
           {/* Column 1: Wardrobe Catalog */}
           <div className="flex flex-col gap-3.5">
-            <h4 className="text-[11px] font-semibold uppercase tracking-widest text-paper/50">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-paper/50">
               01 / Wardrobe Catalog
-            </h4>
+            </p>
             <ul className="flex flex-col gap-2.5 text-xs">
               <li>
                 <Link
@@ -145,7 +145,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/catalog?dept=footwear"
+                  href="/catalog?dept=shoes"
                   className="text-paper/75 hover:text-paper hover:translate-x-0.5 inline-flex transition-all"
                 >
                   Curated Footwear
@@ -161,7 +161,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="#pieces"
+                  href="/#pieces"
                   className="text-ctrl-red font-medium hover:underline inline-flex items-center gap-1 transition-all"
                 >
                   Curated Capsule Lookbook ↑
@@ -172,9 +172,9 @@ export default function Footer() {
 
           {/* Column 2: Cambodia Delivery & Client Concierge */}
           <div className="flex flex-col gap-3.5">
-            <h4 className="text-[11px] font-semibold uppercase tracking-widest text-paper/50">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-paper/50">
               02 / Delivery &amp; Concierge
-            </h4>
+            </p>
             <ul className="flex flex-col gap-2.5 text-xs">
               <li>
                 <Link
@@ -240,9 +240,9 @@ export default function Footer() {
 
           {/* Column 3: Phnom Penh Studio & Flagship */}
           <div className="flex flex-col gap-3.5">
-            <h4 className="text-[11px] font-semibold uppercase tracking-widest text-paper/50">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-paper/50">
               03 / Studio &amp; Showroom
-            </h4>
+            </p>
             <div className="flex flex-col gap-3 text-xs text-paper/75">
               <div>
                 <p className="font-medium text-paper">Phnom Penh Flagship Studio</p>
@@ -260,18 +260,22 @@ export default function Footer() {
                 </p>
               </div>
 
-              <div className="pt-1.5 border-t border-paper/10 text-[11px] text-paper/50">
-                <p className="text-ctrl-red">Direct Rider Location Pin via Telegram</p>
-                <p className="mt-0.5">30-Day Easy Size Exchanges</p>
+              <div className="pt-1.5 border-t border-paper/10 text-[11px] text-paper/50 flex flex-col gap-1">
+                <Link href="/about" className="text-paper/80 hover:text-paper underline underline-offset-4">
+                  About Our Phnom Penh Studio
+                </Link>
+                <Link href="/shipping-returns" className="text-ctrl-red hover:text-paper underline underline-offset-4">
+                  Shipping &amp; 30-Day Size Exchanges
+                </Link>
               </div>
             </div>
           </div>
 
           {/* Column 4: Local Payment & Conscious Standard */}
           <div className="flex flex-col gap-3.5">
-            <h4 className="text-[11px] font-semibold uppercase tracking-widest text-paper/50">
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-paper/50">
               04 / Payment &amp; Standards
-            </h4>
+            </p>
             <div className="flex flex-col gap-2.5 text-xs text-paper/75">
               <div className="rounded border border-paper/10 bg-paper/[0.02] p-3 space-y-1">
                 <div className="flex items-center gap-1.5">
@@ -311,8 +315,15 @@ export default function Footer() {
             </p>
             <span className="hidden sm:inline text-paper/30">•</span>
             <span className="text-[11px] text-paper/50">
-              BKK1, Phnom Penh — Nationwide Cambodia Delivery
+              BKK1, Phnom Penh | Nationwide Cambodia Delivery
             </span>
+            <span className="hidden sm:inline text-paper/30">•</span>
+            <Link href="/privacy" className="text-[11px] text-paper/70 hover:text-paper underline underline-offset-4">
+              Privacy Policy
+            </Link>
+            <Link href="/terms" className="text-[11px] text-paper/70 hover:text-paper underline underline-offset-4">
+              Terms of Service
+            </Link>
           </div>
 
           {/* Localized Payment Methods Badges */}

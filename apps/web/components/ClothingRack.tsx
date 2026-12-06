@@ -2,9 +2,15 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Product } from "@/types";
 import { createSwingSystem, SwingSystem } from "@/lib/swing-system";
+import { getProductPath } from "@/lib/seo";
+import {
+  getProductImageDimensions,
+  getRackFrameAspectRatio,
+} from "@/lib/image-dimensions";
 
 export interface CapsuleCategory {
   id: string;
@@ -76,24 +82,20 @@ export default function ClothingRack({ products }: ClothingRackProps) {
     CAPSULE_CATEGORIES.find((c) => c.id === activeCapsuleId) ||
     CAPSULE_CATEGORIES[0];
 
-  // Initialize swing physics on the normal rack
+  // Initialize on-demand swing physics on the normal rack
   useEffect(() => {
     if (!rackRef.current) return;
 
-    const timer = setTimeout(() => {
-      if (!rackRef.current) return;
-      const system = createSwingSystem(rackRef.current, {
-        entrance: true,
-        draught: true,
-        stiffness: 60,
-        damping: 2.4,
-      });
-      swingSystemRef.current = system;
-    }, 40);
+    const system = createSwingSystem(rackRef.current, {
+      entrance: false,
+      draught: false,
+      stiffness: 60,
+      damping: 2.4,
+    });
+    swingSystemRef.current = system;
 
     return () => {
-      clearTimeout(timer);
-      swingSystemRef.current?.destroy();
+      system.destroy();
       swingSystemRef.current = null;
     };
   }, []);
@@ -197,19 +199,20 @@ export default function ClothingRack({ products }: ClothingRackProps) {
 
   const handleGarmentClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
-    productId: number,
+    product: Product,
   ) => {
     e.preventDefault();
-    setLeavingSlug(String(productId));
+    const targetPath = getProductPath(product);
+    setLeavingSlug(String(product.id));
     setTimeout(() => {
-      router.push(`/products/${productId}`);
+      router.push(targetPath);
     }, 380);
   };
 
   let globalItemIdx = 0;
 
   return (
-    <section className="studio-sweep relative flex min-h-[85vh] sm:min-h-[92vh] flex-col justify-between overflow-x-clip px-[clamp(1rem,4vw,3.5rem)] pt-6 sm:pt-8 pb-6">
+    <section className="studio-sweep relative flex flex-col gap-5 sm:gap-8 overflow-x-clip px-[clamp(1rem,4vw,3.5rem)] pt-5 sm:pt-8 pb-6 sm:pb-10">
       {/* Soft Ambient Studio Spotlight on the Wall */}
       <div className="studio-spotlight-backdrop" aria-hidden="true" />
 
@@ -298,7 +301,7 @@ export default function ClothingRack({ products }: ClothingRackProps) {
         )}
 
         {/* Normal Physical Rack Frame */}
-        <div ref={rackRef} className="rack min-h-[36vh] relative">
+        <div ref={rackRef} className="rack relative">
           {/* Stationary Chrome Rail spanning across the screen */}
           <div className="rail" aria-hidden="true" />
 
@@ -320,16 +323,12 @@ export default function ClothingRack({ products }: ClothingRackProps) {
                   {group.products.map((product) => {
                     const currentIdx = globalItemIdx++;
                     const isLeaving = leavingSlug === String(product.id);
-                    const isTrouser =
-                      product.title.toLowerCase().includes("denim") ||
-                      product.title.toLowerCase().includes("trouser") ||
-                      product.title.toLowerCase().includes("pant") ||
-                      product.title.toLowerCase().includes("chino");
-                    const defaultWidth = isTrouser ? 620 : 670;
-                    const width = Math.max(
-                      product.imageWidth || defaultWidth,
-                      isTrouser ? 620 : 650,
+                    const dims = getProductImageDimensions(
+                      product.thumbnail,
+                      product.imageWidth,
+                      product.imageHeight,
                     );
+                    const frameRatio = getRackFrameAspectRatio(dims);
 
                     return (
                       <div
@@ -339,13 +338,12 @@ export default function ClothingRack({ products }: ClothingRackProps) {
                         style={
                           {
                             "--i": currentIdx,
-                            "--w": width,
                           } as React.CSSProperties
                         }
                       >
                         <a
-                          href={`/products/${product.id}`}
-                          onClick={(e) => handleGarmentClick(e, product.id)}
+                          href={getProductPath(product)}
+                          onClick={(e) => handleGarmentClick(e, product)}
                           onPointerEnter={(e) => handlePointerEnter(currentIdx, e)}
                           onFocus={() => handlePointerEnter(currentIdx)}
                           className="garment group cursor-pointer"
@@ -354,15 +352,26 @@ export default function ClothingRack({ products }: ClothingRackProps) {
                             product.fabric || product.category
                           }`}
                         >
-                          <span data-swing="true" className="garment-swing">
+                          <span
+                            data-swing="true"
+                            className="garment-swing garment-frame"
+                            style={{ "--ar": frameRatio } as React.CSSProperties}
+                          >
                             <Image
                               src={product.thumbnail}
-                              width={product.imageWidth || 682}
-                              height={product.imageHeight || 961}
+                              width={dims.width}
+                              height={dims.height}
                               alt={`${product.title} on hanger`}
-                              priority={currentIdx < 4}
+                              priority={currentIdx === 0}
+                              loading={
+                                currentIdx === 0
+                                  ? undefined
+                                  : currentIdx < 2
+                                    ? "eager"
+                                    : "lazy"
+                              }
                               className="garment-img"
-                              sizes="(min-width: 1024px) 25vw, (min-width: 768px) 35vw, 50vw"
+                              sizes="(min-width: 1024px) 280px, (min-width: 768px) 240px, 200px"
                             />
                           </span>
 
@@ -418,15 +427,15 @@ export default function ClothingRack({ products }: ClothingRackProps) {
           <span>&larr; Drag or swipe rail to explore pieces &rarr;</span>
         </div>
 
-        <a
-          href="#catalog"
+        <Link
+          href="/catalog"
           className="group flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-soft hover:text-ink transition-colors mt-0.5"
         >
           <span>Explore Full Store Catalog</span>
-          <span className="transition-transform group-hover:translate-y-0.5">
-            &darr;
+          <span className="transition-transform group-hover:translate-x-0.5">
+            &rarr;
           </span>
-        </a>
+        </Link>
       </footer>
     </section>
   );

@@ -4,6 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { Product } from "@/types";
 import { useWishlist } from "@/context/WishlistContext";
+import { getProductPath } from "@/lib/seo";
 
 interface ProductCardProps {
   product: Product;
@@ -49,7 +50,7 @@ export default function ProductCard({ product }: ProductCardProps) {
       </button>
 
       <Link
-        href={`/products/${product.id}`}
+        href={getProductPath(product)}
         className="relative flex h-52 sm:h-64 md:h-72 w-full items-center justify-center overflow-hidden p-4 sm:p-6 bg-backdrop/60"
       >
         <Image
@@ -66,7 +67,7 @@ export default function ProductCard({ product }: ProductCardProps) {
       <div className="p-3.5 sm:p-4.5 pt-2.5 flex flex-col justify-between">
         <div>
           <Link
-            href={`/products/${product.id}`}
+            href={getProductPath(product)}
             className="text-xs sm:text-sm font-medium tracking-tight text-ink hover:text-terracotta transition-colors block line-clamp-1"
           >
             {product.title}

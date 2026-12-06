@@ -27,12 +27,18 @@ export default function NotFound() {
         The item you requested does not exist in our catalog or may have been retired.
       </p>
 
-      <div className="mt-6">
+      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
         <Link
-          href="/"
+          href="/catalog"
           className="inline-flex items-center gap-2 rounded-xl bg-neutral-950 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-sm hover:bg-neutral-800 transition-colors"
         >
           <span>Return to Catalog</span>
+        </Link>
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 rounded-xl border border-neutral-300 bg-white px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-neutral-900 hover:border-neutral-950 transition-colors"
+        >
+          <span>Go to Home</span>
         </Link>
       </div>
     </div>

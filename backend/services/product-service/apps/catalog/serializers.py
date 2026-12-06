@@ -49,6 +49,7 @@ class ProductListSerializer(serializers.ModelSerializer):
             'subcategory',
             'total_stock',
             'is_featured',
+            'updated_at',
         ]
 
 class ProductDetailSerializer(serializers.ModelSerializer):
@@ -77,6 +78,7 @@ class ProductDetailSerializer(serializers.ModelSerializer):
             'images',
             'total_stock',
             'is_featured',
+            'updated_at',
         ]
 
 class AdminProductVariantSerializer(serializers.ModelSerializer):

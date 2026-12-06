@@ -1,15 +1,43 @@
 import path from "path";
 import type { NextConfig } from "next";
 
+const NO_INDEX_PATHS = [
+  "/cart/:path*",
+  "/checkout/:path*",
+  "/login/:path*",
+  "/profile/:path*",
+  "/wishlist/:path*",
+  "/invoice/:path*",
+  "/tracking/:path*",
+  "/rider/:path*",
+  "/auth/:path*",
+];
+
 const nextConfig: NextConfig = {
   output: "standalone",
   outputFileTracingRoot: path.join(__dirname, "../.."),
   transpilePackages: ["@ec/map-basemap"],
   images: {
+    formats: ["image/avif", "image/webp"],
     remotePatterns: [
       { protocol: "https", hostname: "**" },
       { protocol: "http", hostname: "localhost" },
     ],
+  },
+  async headers() {
+    return [
+      {
+        source: "/(.*)",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+        ],
+      },
+      ...NO_INDEX_PATHS.map((source) => ({
+        source,
+        headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }],
+      })),
+    ];
   },
   env: {
     NEXT_PUBLIC_BAKONG_ACCOUNT_ID:

@@ -7,6 +7,7 @@ vi.mock("@/lib/api", () => ({
 import { fetchCatalogProducts } from "@/lib/api";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
+import webNextConfig from "@/next.config";
 
 const mockedFetchCatalogProducts = vi.mocked(fetchCatalogProducts);
 
@@ -26,7 +27,7 @@ describe("robots.ts and sitemap.ts", () => {
     }
   });
 
-  it("blocks private paths and advertises sitemap URL in robots.txt", () => {
+  it("blocks private paths, excludes invoice/tracking from disallow, and advertises sitemap URL in robots.txt", () => {
     const config = robots();
     expect(config.sitemap).toBe("https://clothes.example.com/sitemap.xml");
     const rule = Array.isArray(config.rules) ? config.rules[0] : config.rules;
@@ -36,16 +37,33 @@ describe("robots.ts and sitemap.ts", () => {
         "/checkout",
         "/login",
         "/profile",
-        "/invoice",
         "/rider",
-        "/tracking",
+        "/wishlist",
         "/auth",
         "/api",
       ])
     );
+    expect(rule.disallow).not.toContain("/invoice");
+    expect(rule.disallow).not.toContain("/tracking");
   });
 
-  it("generates dynamic sitemap entries for home, catalog, and active products", async () => {
+  it("sets X-Robots-Tag noindex headers for private and transactional routes", async () => {
+    const headerEntries = (await webNextConfig.headers?.()) || [];
+    const wishlistRule = headerEntries.find((entry) => entry.source === "/wishlist/:path*");
+    const invoiceRule = headerEntries.find((entry) => entry.source === "/invoice/:path*");
+    const trackingRule = headerEntries.find((entry) => entry.source === "/tracking/:path*");
+
+    for (const rule of [wishlistRule, invoiceRule, trackingRule]) {
+      expect(rule?.headers).toEqual(
+        expect.arrayContaining([
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ])
+      );
+    }
+  });
+
+  it("generates dynamic sitemap entries for home, catalog, and active products with updatedAt", async () => {
+    const updatedTimestamp = "2026-12-01T10:00:00Z";
     mockedFetchCatalogProducts.mockResolvedValueOnce([
       {
         id: 1,
@@ -56,6 +74,7 @@ describe("robots.ts and sitemap.ts", () => {
         thumbnail: "/a.webp",
         category: "Jackets",
         description: "",
+        updatedAt: updatedTimestamp,
       },
       {
         id: 2,
@@ -75,6 +94,9 @@ describe("robots.ts and sitemap.ts", () => {
     expect(urls).toContain("https://clothes.example.com/catalog");
     expect(urls).toContain("https://clothes.example.com/products/denim-jacket");
     expect(urls).toContain("https://clothes.example.com/products/2");
+
+    const jacketEntry = entries.find((e) => e.url === "https://clothes.example.com/products/denim-jacket");
+    expect(jacketEntry?.lastModified).toEqual(new Date(updatedTimestamp));
   });
 
   it("degrades gracefully to static routes when product catalog is empty", async () => {
@@ -83,6 +105,10 @@ describe("robots.ts and sitemap.ts", () => {
     expect(entries.map((e) => e.url)).toEqual([
       "https://clothes.example.com",
       "https://clothes.example.com/catalog",
+      "https://clothes.example.com/about",
+      "https://clothes.example.com/shipping-returns",
+      "https://clothes.example.com/privacy",
+      "https://clothes.example.com/terms",
     ]);
   });
 });
