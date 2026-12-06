@@ -7,6 +7,7 @@ vi.mock("@/lib/api", () => ({
 import { fetchCatalogProducts } from "@/lib/api";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
+import webNextConfig from "@/next.config";
 
 const mockedFetchCatalogProducts = vi.mocked(fetchCatalogProducts);
 
@@ -26,7 +27,7 @@ describe("robots.ts and sitemap.ts", () => {
     }
   });
 
-  it("blocks private paths and advertises sitemap URL in robots.txt", () => {
+  it("blocks private paths, excludes invoice/tracking from disallow, and advertises sitemap URL in robots.txt", () => {
     const config = robots();
     expect(config.sitemap).toBe("https://clothes.example.com/sitemap.xml");
     const rule = Array.isArray(config.rules) ? config.rules[0] : config.rules;
@@ -36,13 +37,29 @@ describe("robots.ts and sitemap.ts", () => {
         "/checkout",
         "/login",
         "/profile",
-        "/invoice",
         "/rider",
-        "/tracking",
+        "/wishlist",
         "/auth",
         "/api",
       ])
     );
+    expect(rule.disallow).not.toContain("/invoice");
+    expect(rule.disallow).not.toContain("/tracking");
+  });
+
+  it("sets X-Robots-Tag noindex headers for private and transactional routes", async () => {
+    const headerEntries = (await webNextConfig.headers?.()) || [];
+    const wishlistRule = headerEntries.find((entry) => entry.source === "/wishlist/:path*");
+    const invoiceRule = headerEntries.find((entry) => entry.source === "/invoice/:path*");
+    const trackingRule = headerEntries.find((entry) => entry.source === "/tracking/:path*");
+
+    for (const rule of [wishlistRule, invoiceRule, trackingRule]) {
+      expect(rule?.headers).toEqual(
+        expect.arrayContaining([
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+        ])
+      );
+    }
   });
 
   it("generates dynamic sitemap entries for home, catalog, and active products with updatedAt", async () => {
