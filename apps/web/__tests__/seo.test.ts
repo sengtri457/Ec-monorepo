@@ -26,8 +26,10 @@ const sampleProduct: Product = {
 
 describe("seo utilities", () => {
   const originalSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+  const originalRuntimeSiteUrl = process.env.SITE_URL;
 
   beforeEach(() => {
+    delete process.env.SITE_URL;
     process.env.NEXT_PUBLIC_SITE_URL = "https://clothes.example.com/";
   });
 
@@ -37,12 +39,19 @@ describe("seo utilities", () => {
     } else {
       process.env.NEXT_PUBLIC_SITE_URL = originalSiteUrl;
     }
+    if (originalRuntimeSiteUrl === undefined) {
+      delete process.env.SITE_URL;
+    } else {
+      process.env.SITE_URL = originalRuntimeSiteUrl;
+    }
   });
 
-  it("normalizes trailing slash from NEXT_PUBLIC_SITE_URL and resolves absolute URLs", () => {
+  it("normalizes trailing slash and prefers runtime SITE_URL over NEXT_PUBLIC_SITE_URL", () => {
     expect(getSiteUrl()).toBe("https://clothes.example.com");
-    expect(absoluteUrl("/products/42")).toBe("https://clothes.example.com/products/42");
-    expect(absoluteUrl("products/42")).toBe("https://clothes.example.com/products/42");
+    process.env.SITE_URL = "https://runtime.clothes.kh/";
+    expect(getSiteUrl()).toBe("https://runtime.clothes.kh");
+    expect(absoluteUrl("/products/42")).toBe("https://runtime.clothes.kh/products/42");
+    expect(absoluteUrl("products/42")).toBe("https://runtime.clothes.kh/products/42");
     expect(absoluteUrl("https://cdn.example.com/img.webp")).toBe("https://cdn.example.com/img.webp");
   });
 

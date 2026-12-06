@@ -1,12 +1,43 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { fetchCatalogProducts } from "@/lib/api";
 import ClothingRack from "@/components/ClothingRack";
 import PiecesList from "@/components/PiecesList";
 import JsonLd from "@/components/JsonLd";
-import { buildOrganizationJsonLd, buildWebSiteJsonLd, getProductPath } from "@/lib/seo";
+import {
+  buildOrganizationJsonLd,
+  buildWebSiteJsonLd,
+  DEFAULT_DESCRIPTION,
+  getProductPath,
+  SITE_NAME,
+  SITE_TAGLINE,
+} from "@/lib/seo";
 
 export const revalidate = 60;
+
+export const metadata: Metadata = {
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    url: "/",
+    siteName: SITE_NAME,
+    title: `${SITE_NAME} | ${SITE_TAGLINE}`,
+    description: DEFAULT_DESCRIPTION,
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        type: "image/png",
+        alt: `${SITE_NAME} - ${SITE_TAGLINE}`,
+      },
+    ],
+  },
+};
 
 export default async function Home() {
   const allProducts = await fetchCatalogProducts();

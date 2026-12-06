@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Clothes™ — Accessible Conscious Luxury";
+export const alt = "Clothes™ - Accessible Conscious Luxury";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -36,7 +36,7 @@ export default function OpenGraphImage() {
             Clothes™
           </div>
           <div style={{ display: "flex", fontSize: 34, color: "#4A4A4A" }}>
-            Accessible Conscious Luxury — Minimalist Everyday Essentials
+            Accessible Conscious Luxury - Minimalist Everyday Essentials
           </div>
         </div>
         <div

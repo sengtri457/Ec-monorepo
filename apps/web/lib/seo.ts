@@ -14,7 +14,10 @@ export const NO_INDEX_METADATA: Metadata = {
 };
 
 export function getSiteUrl(): string {
-  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim() || "http://localhost:3000";
+  const raw =
+    process.env.SITE_URL?.trim() ||
+    process.env.NEXT_PUBLIC_SITE_URL?.trim() ||
+    "http://localhost:3000";
   return raw.replace(/\/+$/, "");
 }
 
@@ -72,7 +75,7 @@ export function buildProductJsonLd(product: Product) {
     name: product.title,
     description:
       product.description?.trim() ||
-      `${product.title} — ${product.category || "Apparel"} by ${SITE_NAME}.`,
+      `${product.title} - ${product.category || "Apparel"} by ${SITE_NAME}.`,
     image: absoluteUrl(product.thumbnail || "/opengraph-image"),
     sku: product.variants?.[0]?.sku || `CLO-${product.id}`,
     brand: {
