@@ -6,11 +6,21 @@ vi.mock("@/lib/api", () => ({
   fetchCatalogProducts: vi.fn(),
 }));
 
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(() => {
+    throw new Error("NEXT_NOT_FOUND");
+  }),
+  permanentRedirect: vi.fn((url: string) => {
+    throw new Error(`NEXT_REDIRECT:${url}`);
+  }),
+}));
+
 vi.mock("@/components/AddToCartButton", () => ({ default: () => null }));
 vi.mock("@/components/CatalogClient", () => ({ default: () => null }));
 
+import { permanentRedirect } from "next/navigation";
 import { fetchProductDetail } from "@/lib/api";
-import { generateMetadata as generateProductMetadata } from "@/app/products/[id]/page";
+import ProductPage, { generateMetadata as generateProductMetadata } from "@/app/products/[id]/page";
 import { generateMetadata as generateCatalogMetadata } from "@/app/catalog/page";
 
 const mockedFetchProductDetail = vi.mocked(fetchProductDetail);
@@ -87,5 +97,19 @@ describe("product and catalog generateMetadata", () => {
     expect(String(menMeta.title)).toContain("Men");
     expect(String(menMeta.title)).toContain("Shoes");
     expect(menMeta.alternates?.canonical).toBe("/catalog");
+  });
+
+  it("permanently redirects numeric product IDs to canonical slug URLs", async () => {
+    mockedFetchProductDetail.mockResolvedValueOnce(mockProduct);
+    await expect(
+      ProductPage({ params: Promise.resolve({ id: "7" }) })
+    ).rejects.toThrow("NEXT_REDIRECT:/products/washed-linen-shirt");
+    expect(permanentRedirect).toHaveBeenCalledWith("/products/washed-linen-shirt");
+
+    vi.clearAllMocks();
+    mockedFetchProductDetail.mockResolvedValueOnce(mockProduct);
+    const jsx = await ProductPage({ params: Promise.resolve({ id: "washed-linen-shirt" }) });
+    expect(jsx).toBeTruthy();
+    expect(permanentRedirect).not.toHaveBeenCalled();
   });
 });

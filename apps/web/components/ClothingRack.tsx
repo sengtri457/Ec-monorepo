@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Product } from "@/types";
 import { createSwingSystem, SwingSystem } from "@/lib/swing-system";
+import { getProductPath } from "@/lib/seo";
 
 export interface CapsuleCategory {
   id: string;
@@ -197,12 +198,13 @@ export default function ClothingRack({ products }: ClothingRackProps) {
 
   const handleGarmentClick = (
     e: React.MouseEvent<HTMLAnchorElement>,
-    productId: number,
+    product: Product,
   ) => {
     e.preventDefault();
-    setLeavingSlug(String(productId));
+    const targetPath = getProductPath(product);
+    setLeavingSlug(String(product.id));
     setTimeout(() => {
-      router.push(`/products/${productId}`);
+      router.push(targetPath);
     }, 380);
   };
 
@@ -344,8 +346,8 @@ export default function ClothingRack({ products }: ClothingRackProps) {
                         }
                       >
                         <a
-                          href={`/products/${product.id}`}
-                          onClick={(e) => handleGarmentClick(e, product.id)}
+                          href={getProductPath(product)}
+                          onClick={(e) => handleGarmentClick(e, product)}
                           onPointerEnter={(e) => handlePointerEnter(currentIdx, e)}
                           onFocus={() => handlePointerEnter(currentIdx)}
                           className="garment group cursor-pointer"

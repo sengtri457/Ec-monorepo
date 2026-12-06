@@ -4,7 +4,7 @@ import { fetchCatalogProducts } from "@/lib/api";
 import ClothingRack from "@/components/ClothingRack";
 import PiecesList from "@/components/PiecesList";
 import JsonLd from "@/components/JsonLd";
-import { buildOrganizationJsonLd, buildWebSiteJsonLd } from "@/lib/seo";
+import { buildOrganizationJsonLd, buildWebSiteJsonLd, getProductPath } from "@/lib/seo";
 
 export const revalidate = 60;
 
@@ -273,7 +273,7 @@ export default async function Home() {
             {trendingProducts.map((product) => (
               <Link
                 key={product.id}
-                href={`/products/${product.id}`}
+                href={getProductPath(product)}
                 className="group border border-border bg-canvas/30 p-4 hover:border-ink hover:bg-paper transition-all flex flex-col justify-between"
               >
                 <div>

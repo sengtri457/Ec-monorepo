@@ -57,9 +57,13 @@ export function buildWebSiteJsonLd() {
   };
 }
 
+export function getProductPath(product: { id: number | string; slug?: string }): string {
+  const slugOrId = product.slug?.trim() || String(product.id);
+  return `/products/${encodeURIComponent(slugOrId)}`;
+}
+
 export function buildProductJsonLd(product: Product) {
-  const slugOrId = product.slug || String(product.id);
-  const productUrl = absoluteUrl(`/products/${slugOrId}`);
+  const productUrl = absoluteUrl(getProductPath(product));
   const inStock = (product.stock ?? 0) > 0;
 
   return {

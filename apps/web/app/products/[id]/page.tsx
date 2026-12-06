@@ -2,7 +2,7 @@ import { cache } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import { fetchProductDetail } from "@/lib/api";
 import AddToCartButton from "@/components/AddToCartButton";
 import JsonLd from "@/components/JsonLd";
@@ -10,6 +10,7 @@ import {
   absoluteUrl,
   buildBreadcrumbJsonLd,
   buildProductJsonLd,
+  getProductPath,
   NO_INDEX_METADATA,
   SITE_NAME,
 } from "@/lib/seo";
@@ -33,7 +34,7 @@ export async function generateMetadata({
     };
   }
 
-  const canonicalPath = `/products/${product.slug || product.id}`;
+  const canonicalPath = getProductPath(product);
   const priceFormatted = Number(product.price).toFixed(2);
   const description = (
     product.description?.trim() ||
@@ -85,7 +86,11 @@ export default async function ProductPage({
     notFound();
   }
 
-  const canonicalPath = `/products/${product.slug || product.id}`;
+  if (/^\d+$/.test(id) && product.slug && product.slug !== id) {
+    permanentRedirect(getProductPath(product));
+  }
+
+  const canonicalPath = getProductPath(product);
   const breadcrumbs = [
     { name: "Home", path: "/" },
     { name: "Catalog", path: "/catalog" },

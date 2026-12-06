@@ -48,6 +48,7 @@ export default function WishlistDrawer() {
       {
         id: `${item.productId}-${defaultSize}`,
         productId: item.productId,
+        productSlug: item.productSlug,
         variantId: undefined,
         sku: `CLO-${item.productId.toString().padStart(4, "0")}`,
         selectedSize: defaultSize,
@@ -160,7 +161,7 @@ export default function WishlistDrawer() {
             items.map((item) => (
               <div key={item.productId} className="py-4 flex gap-4 items-center">
                 <Link
-                  href={`/products/${item.productId}`}
+                  href={`/products/${encodeURIComponent(item.productSlug || String(item.productId))}`}
                   onClick={closeDrawer}
                   className="relative h-20 w-20 shrink-0 overflow-hidden border border-border bg-backdrop p-1"
                 >
@@ -176,7 +177,7 @@ export default function WishlistDrawer() {
                 <div className="flex-1 min-w-0">
                   <div className="flex items-start justify-between gap-2">
                     <Link
-                      href={`/products/${item.productId}`}
+                      href={`/products/${encodeURIComponent(item.productSlug || String(item.productId))}`}
                       onClick={closeDrawer}
                       className="text-xs font-semibold text-ink hover:text-ctrl-red transition-colors truncate block"
                     >

@@ -87,6 +87,7 @@ export function WishlistProvider({ children }: { children: ReactNode }) {
         if (prev.some((i) => i.productId === product.id)) return prev;
         const newItem: WishlistItem = {
           productId: product.id,
+          productSlug: product.slug,
           title: product.title,
           price: product.price,
           thumbnail: product.thumbnail,

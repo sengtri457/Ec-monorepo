@@ -114,6 +114,7 @@ export default function AddToCartButton({ product }: AddToCartButtonProps) {
       {
         id: activeItemKey,
         productId: product.id,
+        productSlug: product.slug,
         variantId: selectedVariant?.id,
         sku: selectedVariant?.sku || `CLO-${product.id.toString().padStart(4, "0")}`,
         selectedSize: selectedSize || undefined,

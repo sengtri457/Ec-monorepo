@@ -54,7 +54,7 @@ export default function CartItemRow({ item }: CartItemRowProps) {
         <div>
           <div className="flex items-center gap-2">
             <Link
-              href={`/products/${item.productId}`}
+              href={`/products/${encodeURIComponent(item.productSlug || String(item.productId))}`}
               className="type-display text-base text-ink line-clamp-1 hover:underline decoration-ctrl-red"
             >
               {item.title}
