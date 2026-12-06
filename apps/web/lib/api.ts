@@ -12,6 +12,7 @@ import {
   DeliveryShipment,
 } from "@/types";
 import { apiClient, API_BASE, getApiBase } from "@/lib/apiClient";
+import { getProductImageDimensions } from "@/lib/image-dimensions";
 export { API_BASE, getApiBase };
 
 interface DjangoVariantResponse {
@@ -84,6 +85,8 @@ export function transformDjangoProduct(item: DjangoProductResponse): Product {
       isPrimary: img.is_primary,
     }));
 
+  const dims = getProductImageDimensions(item.thumbnail);
+
   return {
     id: item.id,
     slug: item.slug,
@@ -92,6 +95,8 @@ export function transformDjangoProduct(item: DjangoProductResponse): Product {
     price: typeof item.price === "string" ? parseFloat(item.price) : item.price,
     stock: item.total_stock ?? item.stock ?? 20,
     thumbnail: item.thumbnail,
+    imageWidth: dims.width,
+    imageHeight: dims.height,
     category: categoryName,
     department: item.department as Department | undefined,
     audience: item.audience as Audience | undefined,

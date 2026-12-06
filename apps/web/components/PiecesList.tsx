@@ -6,6 +6,7 @@ import Link from "next/link";
 import { Product } from "@/types";
 import { createSwingSystem, SwingSystem } from "@/lib/swing-system";
 import { getProductPath } from "@/lib/seo";
+import { getProductImageDimensions } from "@/lib/image-dimensions";
 
 interface PiecesListProps {
   products: Product[];
@@ -54,6 +55,11 @@ export default function PiecesList({ products }: PiecesListProps) {
 
       <ol ref={listRef} className="divide-y divide-border">
         {products.map((piece, idx) => {
+          const dims = getProductImageDimensions(
+            piece.thumbnail,
+            piece.imageWidth,
+            piece.imageHeight,
+          );
           return (
             <li key={piece.id} data-cell="true">
               <Link
@@ -67,8 +73,8 @@ export default function PiecesList({ products }: PiecesListProps) {
                   <span data-swing="true" className="garment-swing h-full">
                     <Image
                       src={piece.thumbnail}
-                      width={piece.imageWidth || 682}
-                      height={piece.imageHeight || 961}
+                      width={dims.width}
+                      height={dims.height}
                       alt={piece.title}
                       sizes="6rem"
                       className="h-full w-auto object-contain"

@@ -486,7 +486,7 @@ export default function Header() {
                 Saved
               </span>
               {isWishlistLoaded && wishlistCount > 0 && (
-                <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-ctrl-red px-1 text-[10px] font-bold text-paper tabular-nums">
+                <span className="pointer-events-none absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-ctrl-red px-1 text-[10px] font-bold text-paper tabular-nums shadow-xs">
                   {wishlistCount}
                 </span>
               )}
@@ -517,7 +517,7 @@ export default function Header() {
                 Bag
               </span>
               {isLoaded && itemCount > 0 && (
-                <span className="flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-ctrl-red px-1 text-[10px] font-bold text-paper tabular-nums">
+                <span className="pointer-events-none absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-ctrl-red px-1 text-[10px] font-bold text-paper tabular-nums shadow-xs">
                   {itemCount}
                 </span>
               )}

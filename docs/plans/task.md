@@ -121,3 +121,7 @@
 | Task 119 | SEO & OG: Convert Header Category Buttons to Crawlable `<Link>`, Fix Broken Links/Headings & SSR Filtered `/catalog` | Complete |
 | Task 120 | SEO & OG: Add E-E-A-T Trust & Policy Pages (`/about`, `/shipping-returns`, `/privacy`, `/terms`) and Tune Image Formats | Complete |
 | Task 121 | SEO & OG: End-to-End Verification (Unit Tests, Build/Typecheck/Lint, Raw SSR Curl Checks, Lighthouse & Validators) | Complete |
+| Task 122 | CLS & CWV: Add Deterministic Image Dimensions Registry & Lock Hero Rack + Header Badges | Complete |
+| Task 123 | Speed Index: Remove Hero Paint Delay & Convert Swing Physics to On-Demand rAF | Complete |
+| Task 124 | LCP & Regression Tests: Tune Hero Image Priority/`sizes`, Wire `PiecesList` & Add Unit Tests | Complete |
+| Task 125 | Final Verification: Production Build, Typecheck, Lint, Live `next start` & Header Checks | Complete |
