@@ -105,6 +105,10 @@ describe("robots.ts and sitemap.ts", () => {
     expect(entries.map((e) => e.url)).toEqual([
       "https://clothes.example.com",
       "https://clothes.example.com/catalog",
+      "https://clothes.example.com/about",
+      "https://clothes.example.com/shipping-returns",
+      "https://clothes.example.com/privacy",
+      "https://clothes.example.com/terms",
     ]);
   });
 });
