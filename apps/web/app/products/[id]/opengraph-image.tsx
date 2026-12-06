@@ -234,6 +234,8 @@ export default async function ProductOpenGraphImage({
           }}
         >
           {imageDataUri ? (
+            // Satori ImageResponse renders static HTML elements and cannot use next/image.
+            // eslint-disable-next-line @next/next/no-img-element
             <img
               src={imageDataUri}
               alt={product.title}

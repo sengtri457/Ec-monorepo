@@ -131,7 +131,8 @@ export async function fetchCatalogProducts(params?: {
     const MAX_PAGES = 20;
 
     for (let page = 0; page < MAX_PAGES && nextUrl; page++) {
-      const res = await fetch(nextUrl, {
+      const currentUrl: string = nextUrl;
+      const res: Response = await fetch(currentUrl, {
         headers: { Accept: "application/json" },
         next: { revalidate: 60 },
       });
@@ -140,14 +141,19 @@ export async function fetchCatalogProducts(params?: {
         throw new Error(`Backend responded with HTTP ${res.status}`);
       }
 
-      const data = await res.json();
-      const pageResults: DjangoProductResponse[] =
-        data.results || (Array.isArray(data) ? data : []);
+      const data = (await res.json()) as {
+        next?: string | null;
+        results?: DjangoProductResponse[];
+      } | DjangoProductResponse[];
+      const pageResults: DjangoProductResponse[] = Array.isArray(data)
+        ? data
+        : data.results || [];
       allResults.push(...pageResults);
 
-      if (typeof data.next === "string" && data.next.trim()) {
+      const rawNext = !Array.isArray(data) ? data.next : null;
+      if (typeof rawNext === "string" && rawNext.trim()) {
         try {
-          const parsedNext = new URL(data.next, baseCatalogUrl);
+          const parsedNext = new URL(rawNext, baseCatalogUrl);
           nextUrl = `${baseCatalogUrl}${parsedNext.search}`;
         } catch {
           nextUrl = null;

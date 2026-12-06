@@ -7,14 +7,26 @@ import ProductCard from "./ProductCard";
 
 interface CatalogClientProps {
   initialProducts: Product[];
+  initialAudience?: Audience;
+  initialDepartment?: Department;
+  initialSubcategory?: Subcategory;
+  initialSearch?: string;
+  initialSort?: "featured" | "price-asc" | "price-desc";
 }
 
-export default function CatalogClient({ initialProducts }: CatalogClientProps) {
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedAudience, setSelectedAudience] = useState<Audience>("all");
-  const [selectedDepartment, setSelectedDepartment] = useState<Department>("all");
-  const [selectedSubcategory, setSelectedSubcategory] = useState<Subcategory>("all");
-  const [sortBy, setSortBy] = useState<"featured" | "price-asc" | "price-desc">("featured");
+export default function CatalogClient({
+  initialProducts,
+  initialAudience = "all",
+  initialDepartment = "all",
+  initialSubcategory = "all",
+  initialSearch = "",
+  initialSort = "featured",
+}: CatalogClientProps) {
+  const [searchQuery, setSearchQuery] = useState(initialSearch);
+  const [selectedAudience, setSelectedAudience] = useState<Audience>(initialAudience);
+  const [selectedDepartment, setSelectedDepartment] = useState<Department>(initialDepartment);
+  const [selectedSubcategory, setSelectedSubcategory] = useState<Subcategory>(initialSubcategory);
+  const [sortBy, setSortBy] = useState<"featured" | "price-asc" | "price-desc">(initialSort);
 
   const syncFiltersFromLocation = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -25,7 +37,7 @@ export default function CatalogClient({ initialProducts }: CatalogClientProps) {
     const q = params.get("q") || params.get("search");
     const sort = params.get("sort");
 
-    if (aud && ["all", "men", "women", "kids"].includes(aud)) {
+    if (aud && ["all", "men", "women", "kids", "unisex"].includes(aud)) {
       setSelectedAudience(aud as Audience);
     }
     if (dept && ["all", "clothes", "shoes", "accessories"].includes(dept)) {

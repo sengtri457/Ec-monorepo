@@ -43,6 +43,10 @@ export default async function Home() {
   const allProducts = await fetchCatalogProducts();
   const pieces = allProducts.slice(0, 9);
   const trendingProducts = allProducts.slice(0, 4);
+  const menCount = allProducts.filter((p) => p.audience === "men" || p.audience === "unisex").length;
+  const womenCount = allProducts.filter((p) => p.audience === "women" || p.audience === "unisex").length;
+  const shoesCount = allProducts.filter((p) => p.department === "shoes").length;
+  const accessoriesCount = allProducts.filter((p) => p.department === "accessories").length;
 
   return (
     <div className="flex flex-col">
@@ -196,7 +200,7 @@ export default async function Home() {
                 </p>
               </div>
               <div className="pt-4 flex items-center justify-between text-xs border-t border-border/60">
-                <span className="text-ink-soft">14 Styles</span>
+                <span className="text-ink-soft">{menCount} {menCount === 1 ? "Style" : "Styles"}</span>
                 <span className="text-ink font-semibold group-hover:translate-x-1 transition-transform">
                   Shop Men &rarr;
                 </span>
@@ -221,7 +225,7 @@ export default async function Home() {
                 </p>
               </div>
               <div className="pt-4 flex items-center justify-between text-xs border-t border-border/60">
-                <span className="text-ink-soft">12 Styles</span>
+                <span className="text-ink-soft">{womenCount} {womenCount === 1 ? "Style" : "Styles"}</span>
                 <span className="text-ink font-semibold group-hover:translate-x-1 transition-transform">
                   Shop Women &rarr;
                 </span>
@@ -246,7 +250,7 @@ export default async function Home() {
                 </p>
               </div>
               <div className="pt-4 flex items-center justify-between text-xs border-t border-border/60">
-                <span className="text-ink-soft">8 Styles</span>
+                <span className="text-ink-soft">{shoesCount} {shoesCount === 1 ? "Style" : "Styles"}</span>
                 <span className="text-ink font-semibold group-hover:translate-x-1 transition-transform">
                   Shop Shoes &rarr;
                 </span>
@@ -270,7 +274,7 @@ export default async function Home() {
                 </p>
               </div>
               <div className="pt-4 flex items-center justify-between text-xs border-t border-border/60">
-                <span className="text-ink-soft">9 Pieces</span>
+                <span className="text-ink-soft">{accessoriesCount} {accessoriesCount === 1 ? "Piece" : "Pieces"}</span>
                 <span className="text-ink font-semibold group-hover:translate-x-1 transition-transform">
                   Shop Accessories &rarr;
                 </span>
@@ -324,9 +328,9 @@ export default async function Home() {
                   </div>
 
                   <div className="mt-3">
-                    <h4 className="type-display text-sm font-semibold text-ink mt-0.5 line-clamp-1 group-hover:underline">
+                    <h3 className="type-display text-sm font-semibold text-ink mt-0.5 line-clamp-1 group-hover:underline">
                       {product.title}
-                    </h4>
+                    </h3>
                     <p className="text-sm font-semibold tabular-nums text-ink mt-1">
                       ${product.price.toFixed(2)} USD
                     </p>
@@ -520,7 +524,7 @@ export default async function Home() {
               </span>
             </div>
             <a
-              href="https://t.me/"
+              href="https://t.me/clothesconcierge"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 border border-ink bg-ink text-paper px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-wider hover:bg-ink-soft transition-colors"

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Product } from "@/types";
 import { createSwingSystem, SwingSystem } from "@/lib/swing-system";
@@ -420,15 +421,15 @@ export default function ClothingRack({ products }: ClothingRackProps) {
           <span>&larr; Drag or swipe rail to explore pieces &rarr;</span>
         </div>
 
-        <a
-          href="#catalog"
+        <Link
+          href="/catalog"
           className="group flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-wider text-ink-soft hover:text-ink transition-colors mt-0.5"
         >
           <span>Explore Full Store Catalog</span>
-          <span className="transition-transform group-hover:translate-y-0.5">
-            &darr;
+          <span className="transition-transform group-hover:translate-x-0.5">
+            &rarr;
           </span>
-        </a>
+        </Link>
       </footer>
     </section>
   );
