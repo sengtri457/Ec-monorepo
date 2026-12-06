@@ -6,7 +6,7 @@ import PiecesList from "@/components/PiecesList";
 import JsonLd from "@/components/JsonLd";
 import { buildOrganizationJsonLd, buildWebSiteJsonLd } from "@/lib/seo";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function Home() {
   const allProducts = await fetchCatalogProducts();

@@ -46,13 +46,16 @@ export type Product = {
   sizes?: string[];
   colors?: { name: string; hex?: string; thumbnail?: string }[];
   variants?: ProductVariant[];
+  images?: { id: number; imageUrl: string; altText?: string; isPrimary?: boolean }[];
   imageWidth?: number;
   imageHeight?: number;
+  updatedAt?: string;
 };
 
 export type CartItem = {
   id?: string;
   productId: number;
+  productSlug?: string;
   variantId?: number;
   sku?: string;
   selectedSize?: string;
@@ -67,6 +70,7 @@ export type CartItem = {
 
 export type WishlistItem = {
   productId: number;
+  productSlug?: string;
   title: string;
   price: number;
   thumbnail: string;

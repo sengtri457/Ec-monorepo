@@ -16,7 +16,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const products = await fetchCatalogProducts();
   const productEntries: MetadataRoute.Sitemap = products.map((product) => ({
     url: `${siteUrl}/products/${encodeURIComponent(product.slug || String(product.id))}`,
-    lastModified: now,
+    lastModified: product.updatedAt ? new Date(product.updatedAt) : now,
     changeFrequency: "weekly",
     priority: 0.8,
   }));

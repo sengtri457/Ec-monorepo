@@ -45,7 +45,8 @@ describe("robots.ts and sitemap.ts", () => {
     );
   });
 
-  it("generates dynamic sitemap entries for home, catalog, and active products", async () => {
+  it("generates dynamic sitemap entries for home, catalog, and active products with updatedAt", async () => {
+    const updatedTimestamp = "2026-12-01T10:00:00Z";
     mockedFetchCatalogProducts.mockResolvedValueOnce([
       {
         id: 1,
@@ -56,6 +57,7 @@ describe("robots.ts and sitemap.ts", () => {
         thumbnail: "/a.webp",
         category: "Jackets",
         description: "",
+        updatedAt: updatedTimestamp,
       },
       {
         id: 2,
@@ -75,6 +77,9 @@ describe("robots.ts and sitemap.ts", () => {
     expect(urls).toContain("https://clothes.example.com/catalog");
     expect(urls).toContain("https://clothes.example.com/products/denim-jacket");
     expect(urls).toContain("https://clothes.example.com/products/2");
+
+    const jacketEntry = entries.find((e) => e.url === "https://clothes.example.com/products/denim-jacket");
+    expect(jacketEntry?.lastModified).toEqual(new Date(updatedTimestamp));
   });
 
   it("degrades gracefully to static routes when product catalog is empty", async () => {

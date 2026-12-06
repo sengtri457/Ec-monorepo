@@ -112,8 +112,8 @@
 | Task 110 | Wave 4: Add `X-Request-ID` Correlation, Structured JSON Logs & Postgres Backup/Restore Runbook | Pending |
 | Task 111 | Wave 4: Upgrade GitHub Actions DevSecOps CI (Postgres Job, `py-common`, Kustomize/Compose & Trivy) | Pending |
 | Task 112 | Wave 4: Repo Hygiene, README/LICENSE Alignment, Antislop Delivery Gate & `development` -> `main` Release | Pending |
-| Task 113 | SEO & OG: Fix Product API Pagination (`data.next`), Expose `updated_at` & `images[]`, and Enable ISR | Pending |
-| Task 114 | SEO & OG: Unify All Internal Product Links to `/products/<slug>` and Add `308` Permanent Redirect | Pending |
+| Task 113 | SEO & OG: Fix Product API Pagination (`data.next`), Expose `updated_at` & `images[]`, and Enable ISR | Complete |
+| Task 114 | SEO & OG: Unify All Internal Product Links to `/products/<slug>` and Add `308` Permanent Redirect | In Progress |
 | Task 115 | SEO & OG: Add Runtime `SITE_URL`, Fix Root `canonical`/`og:url` Leak, Manifest/Viewport/Verification & `noindex` `/wishlist` | Pending |
 | Task 116 | SEO & OG: Build Dynamic `1200x630` PNG Product OG Card (`products/[id]/opengraph-image.tsx`) and Fix OG/Twitter Metadata | Pending |
 | Task 117 | SEO & OG: Harden `robots.ts`, `X-Robots-Tag` Headers, Admin `robots.ts`, and Kubernetes `SITE_URL` | Pending |
