@@ -52,6 +52,7 @@
   --color-terracotta-dark: var(--accent-terracotta-dark);
   --color-terracotta-light: var(--accent-terracotta-on-dark);
   --color-sage: var(--sage-forest);
+  --color-forest: var(--sage-forest);
   --color-rose-tint: var(--rose-tint);
   --color-error: var(--status-error);
   --color-sale: var(--status-sale);

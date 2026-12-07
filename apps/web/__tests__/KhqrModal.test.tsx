@@ -143,4 +143,29 @@ describe("KhqrModal payment verification, demo gating, and QR refresh", () => {
       );
     });
   });
+
+  it("closes when Escape key is pressed", () => {
+    vi.spyOn(api, "checkPaymentStatus").mockResolvedValue({
+      payment_id: "pay-esc",
+      order_number: "CLO-ESC-1",
+      status: "PENDING",
+      amount_usd: "25.00",
+      amount_khr: 102500,
+    });
+    const onClose = vi.fn();
+    render(
+      <KhqrModal
+        isOpen={true}
+        onClose={onClose}
+        onSuccess={vi.fn()}
+        paymentId="pay-esc"
+        orderNumber="CLO-ESC-1"
+        khqrPayload="000201-esc"
+        amountUsd={25}
+        amountKhr={102500}
+      />
+    );
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

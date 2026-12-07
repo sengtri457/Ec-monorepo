@@ -148,7 +148,7 @@ function LoginForm() {
               href={redirectUrl}
               className="type-label inline-flex items-center justify-center bg-ink py-3 text-xs uppercase tracking-widest text-paper hover:bg-ink-soft transition-colors"
             >
-              Continue to {redirectUrl.includes("checkout") ? "Checkout" : "Catalog"}
+              Continue to {redirectUrl.includes("checkout") ? "Checkout" : redirectUrl.includes("profile") ? "Account" : "Catalog"}
             </Link>
             <button
               onClick={logout}
