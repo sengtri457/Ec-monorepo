@@ -21,6 +21,8 @@ from apps.orders.views import (
     CustomerReturnRequestView,
     AdminReturnListView,
     AdminReturnDetailView,
+    AdminCourierListCreateView,
+    AdminDispatchAssignView,
 )
 
 urlpatterns = [
@@ -30,6 +32,8 @@ urlpatterns = [
     path('api/v1/orders/admin/stats/', AdminDashboardStatsView.as_view(), name='admin-dashboard-stats'),
     path('api/v1/orders/admin/returns/', AdminReturnListView.as_view(), name='admin-return-list'),
     path('api/v1/orders/admin/returns/<uuid:return_id>/', AdminReturnDetailView.as_view(), name='admin-return-detail'),
+    path('api/v1/orders/admin/couriers/', AdminCourierListCreateView.as_view(), name='admin-courier-list-create'),
+    path('api/v1/orders/admin/dispatch/assign/', AdminDispatchAssignView.as_view(), name='admin-dispatch-assign'),
     path('api/v1/orders/admin/<str:order_number>/', AdminOrderDetailView.as_view(), name='admin-order-detail'),
     path('api/v1/orders/admin/<str:order_number>/status/', AdminOrderStatusUpdateView.as_view(), name='admin-order-status-update'),
 

@@ -7,6 +7,7 @@ from django.conf import settings
 from rest_framework.exceptions import ValidationError
 from apps.orders.models import Order, OrderItem, ShippingMethod, OrderStatusHistory
 from apps.orders.client import ProductServiceClient
+from apps.orders.outbox import enqueue_order_outbox_event
 
 class CheckoutService:
     @classmethod
@@ -141,13 +142,19 @@ class CheckoutService:
                         line_total=item['line_total']
                     )
 
-                # 6. Record status history
+                # 6. Record status history & transactional outbox event
                 OrderStatusHistory.objects.create(
                     order=order,
                     from_status='',
                     to_status='PENDING',
                     changed_by_user_id=user_id,
                     notes='Order placed via checkout'
+                )
+                enqueue_order_outbox_event(
+                    order,
+                    'ORDER_PLACED',
+                    subject=f'Order {order.order_number} Received',
+                    message=f'Your order {order.order_number} has been placed.',
                 )
 
                 # 7. Clear cart items if cart provided

@@ -7,6 +7,7 @@ from apps.orders.models import (
     DeliveryShipment,
     DeliveryTimelineEvent,
     ReturnRequest,
+    Courier,
 )
 
 class ShippingMethodSerializer(serializers.ModelSerializer):
@@ -105,6 +106,8 @@ class DeliveryTimelineEventSerializer(serializers.ModelSerializer):
 class DeliveryShipmentSerializer(serializers.ModelSerializer):
     timeline = DeliveryTimelineEventSerializer(many=True, read_only=True)
     order_number = serializers.CharField(source='order.order_number', read_only=True)
+    courier_id = serializers.UUIDField(source='courier.id', read_only=True, allow_null=True)
+    courier_code = serializers.CharField(source='courier.courier_code', read_only=True, default='')
 
     class Meta:
         model = DeliveryShipment
@@ -112,6 +115,8 @@ class DeliveryShipmentSerializer(serializers.ModelSerializer):
             'id',
             'order_number',
             'tracking_number',
+            'courier_id',
+            'courier_code',
             'courier_name',
             'courier_phone',
             'driver_name',
@@ -249,6 +254,89 @@ class AdminReturnUpdateSerializer(serializers.Serializer):
         choices=('REQUESTED', 'APPROVED', 'RECEIVED', 'REFUNDED', 'REJECTED')
     )
     admin_notes = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+
+
+class CourierSerializer(serializers.ModelSerializer):
+    active_shipment_count = serializers.SerializerMethodField()
+    active_order_number = serializers.SerializerMethodField()
+    active_tracking_number = serializers.SerializerMethodField()
+    active_destination = serializers.SerializerMethodField()
+    active_customer_name = serializers.SerializerMethodField()
+    active_dest_lat = serializers.SerializerMethodField()
+    active_dest_lng = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Courier
+        fields = [
+            'id',
+            'courier_code',
+            'name',
+            'phone',
+            'vehicle_type',
+            'plate_number',
+            'current_lat',
+            'current_lng',
+            'battery_percent',
+            'is_active',
+            'active_shipment_count',
+            'active_order_number',
+            'active_tracking_number',
+            'active_destination',
+            'active_customer_name',
+            'active_dest_lat',
+            'active_dest_lng',
+            'created_at',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'created_at', 'updated_at']
+
+    def _active_shipment(self, obj):
+        if hasattr(obj, '_cached_active_shipment'):
+            return obj._cached_active_shipment
+        shipment = (
+            obj.shipments.select_related('order')
+            .filter(status__in=('PENDING_DISPATCH', 'PACKED', 'PICKED_UP', 'OUT_FOR_DELIVERY'))
+            .order_by('-updated_at')
+            .first()
+        )
+        obj._cached_active_shipment = shipment
+        return shipment
+
+    def get_active_shipment_count(self, obj) -> int:
+        return obj.shipments.filter(
+            status__in=('PENDING_DISPATCH', 'PACKED', 'PICKED_UP', 'OUT_FOR_DELIVERY')
+        ).count()
+
+    def get_active_order_number(self, obj) -> str | None:
+        s = self._active_shipment(obj)
+        return s.order.order_number if s else None
+
+    def get_active_tracking_number(self, obj) -> str | None:
+        s = self._active_shipment(obj)
+        return s.tracking_number if s else None
+
+    def get_active_destination(self, obj) -> str | None:
+        s = self._active_shipment(obj)
+        if not s:
+            return None
+        return s.destination_address or s.destination_city
+
+    def get_active_customer_name(self, obj) -> str | None:
+        s = self._active_shipment(obj)
+        return s.recipient_name if s else None
+
+    def get_active_dest_lat(self, obj) -> float | None:
+        s = self._active_shipment(obj)
+        return float(s.dest_lat) if s and s.dest_lat is not None else None
+
+    def get_active_dest_lng(self, obj) -> float | None:
+        s = self._active_shipment(obj)
+        return float(s.dest_lng) if s and s.dest_lng is not None else None
+
+
+class DispatchAssignSerializer(serializers.Serializer):
+    order_number = serializers.CharField(max_length=50)
+    courier_id = serializers.UUIDField()
 
 
 class ReturnRequestSerializer(serializers.ModelSerializer):

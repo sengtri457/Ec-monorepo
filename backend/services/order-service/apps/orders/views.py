@@ -17,7 +17,9 @@ from apps.orders.models import (
     DeliveryShipment,
     DeliveryTimelineEvent,
     ReturnRequest,
+    Courier,
 )
+from apps.orders.outbox import enqueue_order_outbox_event
 from apps.orders.serializers import (
     OrderSerializer,
     ShippingMethodSerializer,
@@ -28,6 +30,8 @@ from apps.orders.serializers import (
     PublicDeliveryShipmentSerializer,
     RiderLocationUpdateSerializer,
     RiderStatusUpdateSerializer,
+    CourierSerializer,
+    DispatchAssignSerializer,
     AdminOrderListSerializer,
     AdminOrderDetailSerializer,
     ReturnRequestSerializer,
@@ -284,6 +288,12 @@ class InternalOrderStatusUpdateView(APIView):
             NotificationServiceClient.send_order_confirmation(order)
             NotificationServiceClient.notify_admin_new_order(
                 order, payment_method=pay_method, event_type='ORDER_PAID'
+            )
+            enqueue_order_outbox_event(
+                order,
+                'ORDER_PAID',
+                subject=f'Payment Verified for Order {order.order_number}',
+                message=f'Your payment for order {order.order_number} has been confirmed.',
             )
 
         return Response(OrderSerializer(order).data, status=status.HTTP_200_OK)
@@ -566,6 +576,12 @@ class RiderStatusUpdateView(APIView):
                     to_status='DELIVERED',
                     notes=notes or 'Completed by courier via POD verification.',
                 )
+                enqueue_order_outbox_event(
+                    order,
+                    'ORDER_DELIVERED',
+                    subject=f'Order {order.order_number} Delivered',
+                    message=f'Your order {order.order_number} has been delivered.',
+                )
             elif new_status == 'OUT_FOR_DELIVERY' and order.status in ('CONFIRMED', 'PROCESSING'):
                 order.status = 'SHIPPED'
                 order.save(update_fields=['status', 'updated_at'])
@@ -757,6 +773,12 @@ class AdminOrderStatusUpdateView(APIView):
             NotificationServiceClient.notify_admin_new_order(
                 order, payment_method=pay_method, event_type='ORDER_PAID'
             )
+            enqueue_order_outbox_event(
+                order,
+                'ORDER_PAID',
+                subject=f'Payment Verified for Order {order.order_number}',
+                message=f'Your payment for order {order.order_number} has been confirmed.',
+            )
 
         if 'status' in data and order.status != old_status:
             shipment_map = {
@@ -913,6 +935,12 @@ class CustomerOrderCancelView(APIView):
                     location=shipment.destination_city,
                     occurred_at=now,
                 )
+            enqueue_order_outbox_event(
+                order,
+                'ORDER_CANCELLED',
+                subject=f'Order {order.order_number} Cancelled',
+                message=reason or f'Your order {order.order_number} has been cancelled.',
+            )
 
         if order.stock_reservation_id:
             ProductServiceClient.release_stock(
@@ -1050,9 +1078,155 @@ class AdminReturnDetailView(APIView):
                     else:
                         rma.refunded_at = now
                         update_fields.append('refunded_at')
+                enqueue_order_outbox_event(
+                    order,
+                    'ORDER_REFUNDED',
+                    subject=f'Refund Processed for Order {order.order_number}',
+                    message=f'Your return/refund for order {order.order_number} has been processed.',
+                )
 
             rma.save(update_fields=update_fields)
 
         return Response(ReturnRequestSerializer(rma).data, status=status.HTTP_200_OK)
+
+
+class AdminCourierListCreateView(APIView):
+    permission_classes = [IsAdminOrStaffUser]
+
+    def get(self, request):
+        qs = Courier.objects.prefetch_related('shipments__order').filter(is_active=True).order_by('courier_code')
+        return Response(
+            {
+                "count": qs.count(),
+                "results": CourierSerializer(qs, many=True).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request):
+        serializer = CourierSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        courier = serializer.save()
+        return Response(CourierSerializer(courier).data, status=status.HTTP_201_CREATED)
+
+
+class AdminDispatchAssignView(APIView):
+    permission_classes = [IsAdminOrStaffUser]
+
+    def post(self, request):
+        serializer = DispatchAssignSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        order_number = serializer.validated_data['order_number'].strip()
+        courier_id = serializer.validated_data['courier_id']
+        now = timezone.now()
+
+        with transaction.atomic():
+            order = (
+                Order.objects.select_for_update()
+                .select_related('shipping_method')
+                .filter(order_number=order_number)
+                .first()
+            )
+            if not order:
+                return Response(
+                    {"error": {"code": "NOT_FOUND", "message": "Order not found."}},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            if order.status in ('CANCELLED', 'DELIVERED'):
+                return Response(
+                    {
+                        "error": {
+                            "code": "INVALID_DISPATCH_STATE",
+                            "message": f"Cannot assign courier to order in status {order.status}.",
+                        }
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            courier = Courier.objects.filter(id=courier_id, is_active=True).first()
+            if not courier:
+                return Response(
+                    {"error": {"code": "NOT_FOUND", "message": "Active courier not found."}},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            from apps.orders.fulfillment import FulfillmentService
+
+            shipment = getattr(order, 'shipment', None)
+            if not shipment:
+                shipment = FulfillmentService.create_shipment_for_order(
+                    order,
+                    payment_method=order.payment_method or 'KHQR',
+                )
+
+            vehicle_desc = (
+                f"{courier.vehicle_type.title()} ({courier.plate_number})"
+                if courier.plate_number
+                else courier.vehicle_type.title()
+            )
+            shipment.courier = courier
+            shipment.driver_name = courier.name
+            shipment.driver_phone = courier.phone
+            shipment.vehicle_info = vehicle_desc
+            shipment.current_lat = courier.current_lat
+            shipment.current_lng = courier.current_lng
+            shipment.status = 'OUT_FOR_DELIVERY'
+            if not shipment.dispatched_at:
+                shipment.dispatched_at = now
+            shipment.save(
+                update_fields=[
+                    'courier',
+                    'driver_name',
+                    'driver_phone',
+                    'vehicle_info',
+                    'current_lat',
+                    'current_lng',
+                    'status',
+                    'dispatched_at',
+                    'updated_at',
+                ]
+            )
+
+            old_status = order.status
+            if old_status != 'SHIPPED':
+                order.status = 'SHIPPED'
+                order.save(update_fields=['status', 'updated_at'])
+                OrderStatusHistory.objects.create(
+                    order=order,
+                    from_status=old_status,
+                    to_status='SHIPPED',
+                    notes=f'Assigned to courier {courier.name} ({courier.courier_code}).',
+                )
+
+            DeliveryTimelineEvent.objects.create(
+                shipment=shipment,
+                status='OUT_FOR_DELIVERY',
+                title=f'Dispatched with {courier.name}',
+                description=f'Courier {courier.courier_code} ({vehicle_desc}) assigned and en route.',
+                location=shipment.destination_city,
+                occurred_at=now,
+            )
+
+            enqueue_order_outbox_event(
+                order,
+                'ORDER_SHIPPED',
+                subject=f'Order {order.order_number} Dispatched',
+                message=f'Your order {order.order_number} is out for delivery with {courier.name} ({shipment.tracking_number}).',
+                metadata={
+                    'courier_code': courier.courier_code,
+                    'courier_name': courier.name,
+                    'tracking_number': shipment.tracking_number,
+                },
+            )
+
+        return Response(
+            {
+                "order": AdminOrderDetailSerializer(order).data,
+                "courier": CourierSerializer(courier).data,
+                "shipment": AdminDeliveryShipmentSerializer(shipment).data,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 

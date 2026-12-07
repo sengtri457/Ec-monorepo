@@ -102,8 +102,8 @@
 | Task 100 | Wave 2: `user-service` Real Change Password & Forgot/Reset Password Token Flow | Complete |
 | Task 101 | Wave 2: `payment-service` Internal Refund API & `order-service` Refund Client | Complete |
 | Task 102 | Wave 2: `order-service` Customer Self-Cancel & Returns/RMA Workflow | Complete |
-| Task 103 | Wave 2: `order-service` Persistent `Courier` Dispatch APIs & Transactional `OrderOutboxEvent` Worker | In Progress |
-| Task 104 | Wave 2: `apps/web` Real Account Security, Self-Cancel/RMA Modals & Backend Cart API Sync | Pending |
+| Task 103 | Wave 2: `order-service` Persistent `Courier` Dispatch APIs & Transactional `OrderOutboxEvent` Worker | Complete |
+| Task 104 | Wave 2: `apps/web` Real Account Security, Self-Cancel/RMA Modals & Backend Cart API Sync | In Progress |
 | Task 105 | Wave 2: `apps/admin` Persistent Courier Dispatch Cutover & Returns/RMA Queue | Pending |
 | Task 106 | Wave 3: Sync Kubernetes Gateway CORS, ConfigMaps, Externalized Secrets & Outbox CronJob | Pending |
 | Task 107 | Wave 3: Harden Kubernetes Health Probes, `RollingUpdate`, `securityContext`, `NetworkPolicy`, `HPA` & Postgres DB Isolation | Pending |
