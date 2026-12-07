@@ -58,3 +58,10 @@ def test_cart_ignores_refresh_token_as_bearer(db):
     resp = client.get("/api/v1/cart/")
     assert resp.status_code == 200
     assert resp.json().get("user_id") is None
+
+
+def test_response_echoes_x_request_id_header(db):
+    client = APIClient()
+    resp = client.get("/health/", HTTP_X_REQUEST_ID="req-final-demo-123")
+    assert resp.status_code == 200
+    assert resp["X-Request-ID"] == "req-final-demo-123"

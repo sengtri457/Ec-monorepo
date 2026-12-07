@@ -109,8 +109,8 @@
 | Task 107 | Wave 3: Harden Kubernetes Health Probes, `RollingUpdate`, `securityContext`, `NetworkPolicy`, `HPA` & Postgres DB Isolation | Complete |
 | Task 108 | Wave 3: Align Docker Compose Runtime, Dynamic Nginx DNS & Background Reaper/Outbox Workers | Complete |
 | Task 109 | Wave 3: Fix `seed_users`, Consolidate Product Seed & Add One-Command `bootstrap-demo` Scripts | Complete |
-| Task 110 | Wave 4: Add `X-Request-ID` Correlation, Structured JSON Logs & Postgres Backup/Restore Runbook | In Progress |
-| Task 111 | Wave 4: Upgrade GitHub Actions DevSecOps CI (Postgres Job, `py-common`, Kustomize/Compose & Trivy) | Pending |
+| Task 110 | Wave 4: Add `X-Request-ID` Correlation, Structured JSON Logs & Postgres Backup/Restore Runbook | Complete |
+| Task 111 | Wave 4: Upgrade GitHub Actions DevSecOps CI (Postgres Job, `py-common`, Kustomize/Compose & Trivy) | In Progress |
 | Task 112 | Wave 4: Repo Hygiene, README/LICENSE Alignment, Antislop Delivery Gate & `development` -> `main` Release | Pending |
 | Task 113 | SEO & OG: Fix Product API Pagination (`data.next`), Expose `updated_at` & `images[]`, and Enable ISR | Complete |
 | Task 114 | SEO & OG: Unify All Internal Product Links to `/products/<slug>` and Add `308` Permanent Redirect | Complete |
