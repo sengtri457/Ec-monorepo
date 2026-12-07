@@ -29,3 +29,6 @@ resources:
   - services/gateway.yaml
   - cronjobs/reap-expired-reservations.yaml
   - cronjobs/process-order-outbox.yaml
+  - network/network-policies.yaml
+  - autoscaling/hpa.yaml
+  - autoscaling/pdb.yaml

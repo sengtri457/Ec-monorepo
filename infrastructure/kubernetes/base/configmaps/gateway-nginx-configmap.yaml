@@ -57,7 +57,7 @@ data:
         }
 
         server {
-            listen 80;
+            listen 8080;
             server_name _;
             client_max_body_size 10m;
 
