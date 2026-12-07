@@ -58,6 +58,8 @@ class BakongOpenAPIProvider:
         except requests.RequestException as exc:
             raise BakongProviderError(f"Bakong API network error: {exc}") from exc
 
+        if resp.status_code in (401, 403, 429):
+            raise BakongProviderError(f"Bakong API auth/rate error: HTTP {resp.status_code}")
         if resp.status_code >= 500:
             raise BakongProviderError(f"Bakong API upstream error: HTTP {resp.status_code}")
 

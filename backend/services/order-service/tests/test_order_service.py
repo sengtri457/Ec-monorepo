@@ -634,3 +634,71 @@ class TestOrderService:
             assert str(order.id) in payload["idempotency_key"]
             assert payload["metadata"]["total_usd"] == "66.00"
 
+    @patch('apps.orders.client.ProductServiceClient.reserve_stock')
+    @patch('apps.orders.client.ProductServiceClient.extend_stock')
+    def test_internal_extend_reservation_re_reserves_or_fails_closed(
+        self, mock_extend, mock_reserve, api_client, shipping_method
+    ):
+        from apps.orders.models import OrderItem
+        old_res_id = uuid.uuid4()
+        new_res_id = str(uuid.uuid4())
+        order = Order.objects.create(
+            order_number="CLO-20261205-EXT",
+            customer_name="Extend User",
+            customer_email="ext@example.com",
+            customer_phone="012777888",
+            city_province="Phnom Penh",
+            street_address="St 1",
+            shipping_method=shipping_method,
+            stock_reservation_id=old_res_id,
+            subtotal=Decimal("30.00"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("30.00"),
+            status="PENDING",
+            payment_status="UNPAID",
+        )
+        OrderItem.objects.create(
+            order=order,
+            variant_id=10,
+            product_title="Tee",
+            sku="TEE-10",
+            unit_price=Decimal("30.00"),
+            quantity=1,
+            line_total=Decimal("30.00"),
+        )
+
+        # 1. Existing reservation extended
+        mock_extend.return_value = (True, 200)
+        r1 = api_client.post(
+            f"/internal/orders/{order.id}/extend-reservation/",
+            {"ttl_minutes": 15},
+            format="json",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        assert r1.status_code == status.HTTP_200_OK
+
+        # 2. Expired -> re-reserves and updates stock_reservation_id
+        mock_extend.return_value = (False, 409)
+        mock_reserve.return_value = {"id": new_res_id, "items": []}
+        r2 = api_client.post(
+            f"/internal/orders/{order.id}/extend-reservation/",
+            {"ttl_minutes": 15},
+            format="json",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        assert r2.status_code == status.HTTP_200_OK
+        order.refresh_from_db()
+        assert str(order.stock_reservation_id) == new_res_id
+
+        # 3. Expired + out of stock -> 409 STOCK_UNAVAILABLE
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        mock_reserve.side_effect = DRFValidationError("Insufficient stock")
+        r3 = api_client.post(
+            f"/internal/orders/{order.id}/extend-reservation/",
+            {"ttl_minutes": 15},
+            format="json",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        assert r3.status_code == status.HTTP_409_CONFLICT
+        assert r3.json()["error"]["code"] == "STOCK_UNAVAILABLE"
+

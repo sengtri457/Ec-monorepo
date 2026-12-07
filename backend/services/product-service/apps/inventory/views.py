@@ -18,7 +18,11 @@ from apps.inventory.serializers import (
 
 from apps.core.permissions import IsInternalService
 from apps.core.admin_permissions import IsAdminOrStaffUser
-from apps.inventory.services import ReservationNotFoundError, ReservationService
+from apps.inventory.services import (
+    ReservationExpiredError,
+    ReservationNotFoundError,
+    ReservationService,
+)
 
 class VariantStockDetailView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -163,6 +167,31 @@ class ConfirmStockReservationView(APIView):
             return Response(
                 {"error": {"code": "RESERVATION_NOT_FOUND", "message": "Reservation not found."}},
                 status=status.HTTP_404_NOT_FOUND,
+            )
+        return Response(StockReservationDetailSerializer(reservation).data, status=status.HTTP_200_OK)
+
+
+class ExtendStockReservationView(APIView):
+    permission_classes = [IsInternalService]
+
+    def post(self, request, reservation_id):
+        try:
+            ttl_minutes = int(request.data.get('ttl_minutes', 15))
+        except (TypeError, ValueError):
+            ttl_minutes = 15
+        ttl_minutes = max(1, min(ttl_minutes, 120))
+
+        try:
+            reservation = ReservationService.extend_reservation(reservation_id, ttl_minutes=ttl_minutes)
+        except ReservationNotFoundError:
+            return Response(
+                {"error": {"code": "RESERVATION_NOT_FOUND", "message": "Reservation not found."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except ReservationExpiredError as exc:
+            return Response(
+                {"error": {"code": "RESERVATION_EXPIRED", "message": str(exc)}},
+                status=status.HTTP_409_CONFLICT,
             )
         return Response(StockReservationDetailSerializer(reservation).data, status=status.HTTP_200_OK)
 

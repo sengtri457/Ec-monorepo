@@ -38,6 +38,28 @@ class OrderServiceClient:
         raise OrderServiceUnavailableError(f"Unexpected order-service response: {response.status_code}")
 
     @classmethod
+    def extend_order_reservation(cls, order_id: str, ttl_minutes: int = 15, timeout: int = 5) -> tuple[bool, str]:
+        """Extend or re-reserve stock on order-service before refreshing KHQR TTL."""
+        url = f"{_order_service_url()}/internal/orders/{order_id}/extend-reservation/"
+        try:
+            response = requests.post(
+                url,
+                json={"ttl_minutes": ttl_minutes},
+                headers=get_internal_headers(),
+                timeout=timeout,
+            )
+        except requests.RequestException as exc:
+            raise OrderServiceUnavailableError("Failed to contact order-service.") from exc
+
+        if response.status_code == 200:
+            return True, "OK"
+        if response.status_code == 409:
+            return False, "STOCK_UNAVAILABLE"
+        if response.status_code in (400, 404):
+            return False, "ORDER_NOT_PAYABLE"
+        raise OrderServiceUnavailableError(f"Unexpected order-service response: {response.status_code}")
+
+    @classmethod
     def notify_order_paid(cls, order_id: str, payment_id: str = '', timeout: int = 5) -> bool:
         """Notifies Order Service that payment has succeeded."""
         url = f"{_order_service_url()}/internal/orders/{order_id}/status/"

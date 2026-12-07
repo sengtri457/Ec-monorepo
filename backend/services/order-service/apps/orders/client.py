@@ -70,6 +70,23 @@ class ProductServiceClient:
         except requests.RequestException:
             return False
 
+    @classmethod
+    def extend_stock(cls, reservation_id: str, ttl_minutes: int = 15, timeout: int = 5) -> tuple[bool, int]:
+        """
+        Extends TTL of a pending stock reservation.
+        """
+        url = f"{PRODUCT_SERVICE_URL.rstrip('/')}/internal/inventory/reservations/{reservation_id}/extend/"
+        try:
+            response = requests.post(
+                url,
+                json={"ttl_minutes": ttl_minutes},
+                headers=get_internal_headers(),
+                timeout=timeout,
+            )
+            return response.status_code == 200, response.status_code
+        except requests.RequestException:
+            return False, 503
+
 class NotificationServiceClient:
     @classmethod
     def send_order_confirmation(cls, order, recipient=None, channel='EMAIL', timeout: int = 5) -> bool:

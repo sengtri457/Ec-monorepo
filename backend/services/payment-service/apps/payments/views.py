@@ -361,6 +361,23 @@ class PaymentRefreshView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        try:
+            extended, reason = OrderServiceClient.extend_order_reservation(
+                str(payment.order_id),
+                ttl_minutes=_khqr_expiration_minutes(),
+            )
+        except OrderServiceUnavailableError:
+            return Response(
+                {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to extend stock reservation with order-service."}},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        if not extended:
+            err_status = status.HTTP_409_CONFLICT if reason == "STOCK_UNAVAILABLE" else status.HTTP_400_BAD_REQUEST
+            return Response(
+                {"error": {"code": reason or "STOCK_UNAVAILABLE", "message": "Reserved stock is no longer available for this order."}},
+                status=err_status,
+            )
+
         with transaction.atomic():
             locked = Payment.objects.select_for_update().get(id=payment.id)
             if locked.status in ('COMPLETED', 'REFUNDED'):
@@ -500,6 +517,17 @@ class PaymentVerifyView(APIView):
                     return Response(
                         {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to verify order ownership."}},
                         status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    )
+                if payment_lookup.status == 'EXPIRED' or (
+                    payment_lookup.status == 'PENDING'
+                    and payment_lookup.expires_at
+                    and timezone.now() >= payment_lookup.expires_at
+                ):
+                    payment_lookup.status = 'EXPIRED'
+                    payment_lookup.save(update_fields=['status'])
+                    return Response(
+                        {"error": {"code": "PAYMENT_EXPIRED", "message": "KHQR payment session expired. Refresh QR to continue."}},
+                        status=status.HTTP_400_BAD_REQUEST,
                     )
 
         payment, already_completed, sync_error = _complete_payment_and_notify(

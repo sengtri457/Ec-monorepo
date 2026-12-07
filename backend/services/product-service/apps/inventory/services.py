@@ -1,3 +1,4 @@
+import datetime
 from django.db import transaction
 from django.utils import timezone
 from rest_framework.exceptions import ValidationError
@@ -7,6 +8,10 @@ from apps.inventory.models import StockMovement, StockReservation
 
 class ReservationNotFoundError(Exception):
     """Raised when a requested StockReservation record does not exist."""
+
+
+class ReservationExpiredError(Exception):
+    """Raised when attempting to extend a non-pending or expired reservation."""
 
 
 class ReservationService:
@@ -126,3 +131,19 @@ class ReservationService:
                 reaped_ids.append(str(reservation.id))
 
         return reaped_ids
+
+    @classmethod
+    def extend_reservation(cls, reservation_id, ttl_minutes: int = 15) -> StockReservation:
+        now = timezone.now()
+        with transaction.atomic():
+            try:
+                reservation = StockReservation.objects.select_for_update().get(id=reservation_id)
+            except StockReservation.DoesNotExist as exc:
+                raise ReservationNotFoundError("Reservation not found.") from exc
+
+            if reservation.status != 'PENDING' or (reservation.expires_at and reservation.expires_at <= now):
+                raise ReservationExpiredError("Reservation is expired or no longer pending.")
+
+            reservation.expires_at = now + datetime.timedelta(minutes=ttl_minutes)
+            reservation.save(update_fields=['expires_at', 'updated_at'])
+            return reservation

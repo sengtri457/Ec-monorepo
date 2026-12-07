@@ -271,6 +271,87 @@ class InternalOrderStatusUpdateView(APIView):
 
         return Response(OrderSerializer(order).data, status=status.HTTP_200_OK)
 
+
+class InternalOrderExtendReservationView(APIView):
+    permission_classes = [IsInternalService]
+
+    def post(self, request, order_id):
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+
+        order = Order.objects.prefetch_related('items').filter(id=order_id).first()
+        if not order:
+            return Response({"error": "Order not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if order.status == 'CANCELLED' or order.payment_status == 'PAID':
+            return Response(
+                {"error": {"code": "ORDER_NOT_PAYABLE", "message": "Order is no longer eligible for stock reservation."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            ttl_minutes = int(request.data.get('ttl_minutes', 15))
+        except (TypeError, ValueError):
+            ttl_minutes = 15
+        ttl_minutes = max(1, min(ttl_minutes, 120))
+
+        if order.stock_reservation_id:
+            extended, status_code = ProductServiceClient.extend_stock(
+                str(order.stock_reservation_id),
+                ttl_minutes=ttl_minutes,
+            )
+            if extended:
+                return Response(
+                    {
+                        "order_id": str(order.id),
+                        "stock_reservation_id": str(order.stock_reservation_id),
+                        "status": "EXTENDED",
+                    },
+                    status=status.HTTP_200_OK,
+                )
+            if status_code >= 500:
+                return Response(
+                    {"error": {"code": "PRODUCT_SERVICE_UNAVAILABLE", "message": "Unable to contact product-service."}},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+
+        items_payload = [
+            {"variant_id": item.variant_id, "quantity": item.quantity}
+            for item in order.items.all()
+        ]
+        if not items_payload:
+            return Response(
+                {"error": {"code": "STOCK_UNAVAILABLE", "message": "Order has no items to reserve."}},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        try:
+            new_res = ProductServiceClient.reserve_stock(
+                items=items_payload,
+                order_id=order.order_number,
+            )
+        except DRFValidationError as exc:
+            detail_text = str(exc).lower()
+            if "unavailable" in detail_text:
+                return Response(
+                    {"error": {"code": "PRODUCT_SERVICE_UNAVAILABLE", "message": "Unable to contact product-service."}},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                )
+            return Response(
+                {"error": {"code": "STOCK_UNAVAILABLE", "message": "Reserved stock expired and items are no longer available."}},
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        order.stock_reservation_id = new_res.get('id')
+        order.save(update_fields=['stock_reservation_id', 'updated_at'])
+        return Response(
+            {
+                "order_id": str(order.id),
+                "stock_reservation_id": str(order.stock_reservation_id),
+                "status": "RE_RESERVED",
+            },
+            status=status.HTTP_200_OK,
+        )
+
 class PublicDeliveryTrackingView(APIView):
     permission_classes = [permissions.AllowAny]
 

@@ -4,6 +4,7 @@ from apps.inventory.views import (
     CreateStockReservationView,
     ReleaseStockReservationView,
     ConfirmStockReservationView,
+    ExtendStockReservationView,
     ReleaseExpiredReservationsView,
     AdminInventoryListView,
     AdminStockAdjustmentView,
@@ -25,4 +26,5 @@ urlpatterns = [
     path('internal/inventory/reservations/reap-expired/', ReleaseExpiredReservationsView.as_view(), name='internal-reap-expired-reservations'),
     path('internal/inventory/reservations/<uuid:reservation_id>/release/', ReleaseStockReservationView.as_view(), name='internal-release-reservation'),
     path('internal/inventory/reservations/<uuid:reservation_id>/confirm/', ConfirmStockReservationView.as_view(), name='internal-confirm-reservation'),
+    path('internal/inventory/reservations/<uuid:reservation_id>/extend/', ExtendStockReservationView.as_view(), name='internal-extend-reservation'),
 ]

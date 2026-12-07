@@ -421,8 +421,9 @@ class TestPaymentService:
         assert r2.status_code == status.HTTP_200_OK
         assert mock_bakong_check.call_count == 1
 
+    @patch('apps.payments.views.OrderServiceClient.extend_order_reservation', return_value=(True, "OK"))
     @patch('apps.payments.views.OrderServiceClient.get_order_summary')
-    def test_khqr_expiry_and_refresh_rotates_payload_and_extends_expiry(self, mock_summary, api_client):
+    def test_khqr_expiry_and_refresh_rotates_payload_and_extends_expiry(self, mock_summary, mock_extend, api_client):
         order_uuid = str(uuid.uuid4())
         mock_summary.return_value = {
             "id": order_uuid,
@@ -570,4 +571,67 @@ class TestPaymentService:
         api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh_token}")
         resp = api_client.get(f"/api/v1/payments/{payment.id}/status/")
         assert resp.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_khqr_refresh_fails_closed_when_order_reservation_unavailable(self, monkeypatch, api_client):
+        from apps.payments.client import OrderServiceClient
+
+        payment = Payment.objects.create(
+            order_id=uuid.uuid4(),
+            order_number="CLO-REF-409",
+            payment_method="KHQR",
+            amount_usd=Decimal("40.00"),
+            amount_khr=164000,
+            status="EXPIRED",
+        )
+        monkeypatch.setattr(
+            OrderServiceClient,
+            "get_order_summary",
+            classmethod(lambda cls, oid: {"id": oid, "status": "PENDING", "payment_status": "UNPAID", "guest_access_token": "tok-1"}),
+        )
+        monkeypatch.setattr(
+            OrderServiceClient,
+            "extend_order_reservation",
+            classmethod(lambda cls, oid, ttl_minutes=15: (False, "STOCK_UNAVAILABLE")),
+            raising=False,
+        )
+        resp = api_client.post(f"/api/v1/payments/{payment.id}/refresh/", HTTP_X_ORDER_TOKEN="tok-1")
+        assert resp.status_code == status.HTTP_409_CONFLICT
+
+    @patch('apps.payments.providers.BakongOpenAPIProvider.is_configured', return_value=False)
+    @patch('apps.payments.client.OrderServiceClient.get_order_summary')
+    def test_demo_verify_rejects_expired_khqr_payment(self, mock_summary, mock_configured, api_client):
+        order_uuid = uuid.uuid4()
+        mock_summary.return_value = {
+            "id": str(order_uuid),
+            "order_number": "CLO-EXP-DEMO",
+            "user_id": None,
+            "guest_access_token": "tok-exp",
+            "payment_status": "UNPAID",
+            "status": "PENDING",
+        }
+        payment = Payment.objects.create(
+            order_id=order_uuid,
+            order_number="CLO-EXP-DEMO",
+            payment_method="KHQR",
+            amount_usd=Decimal("25.00"),
+            status="PENDING",
+            expires_at=timezone.now() - datetime.timedelta(minutes=5),
+        )
+        with override_settings(DEBUG=True):
+            resp = api_client.post(f"/api/v1/payments/{payment.id}/verify/", HTTP_X_ORDER_TOKEN="tok-exp")
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp.json()["error"]["code"] == "PAYMENT_EXPIRED"
+
+    def test_bakong_provider_raises_on_401_unauthorized(self, monkeypatch):
+        from apps.payments.providers import BakongOpenAPIProvider, BakongProviderError
+
+        class FakeResp:
+            status_code = 401
+            def json(self):
+                return {"responseCode": 1, "responseMessage": "Unauthorized"}
+
+        monkeypatch.setenv("BAKONG_API_TOKEN", "expired-token")
+        monkeypatch.setattr("apps.payments.providers.requests.post", lambda *a, **kw: FakeResp())
+        with pytest.raises(BakongProviderError):
+            BakongOpenAPIProvider.check_transaction_by_md5("abc123")
 
