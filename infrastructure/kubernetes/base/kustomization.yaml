@@ -9,7 +9,6 @@ resources:
   - configmaps/postgres-init-configmap.yaml
   - configmaps/services-config.yaml
   - configmaps/gateway-nginx-configmap.yaml
-  - secrets/services-secrets.yaml
   - deployments/postgres.yaml
   - deployments/user-service.yaml
   - deployments/product-service.yaml
@@ -29,3 +28,4 @@ resources:
   - services/admin.yaml
   - services/gateway.yaml
   - cronjobs/reap-expired-reservations.yaml
+  - cronjobs/process-order-outbox.yaml

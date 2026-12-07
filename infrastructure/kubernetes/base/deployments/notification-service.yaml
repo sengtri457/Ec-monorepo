@@ -85,6 +85,30 @@ spec:
                 secretKeyRef:
                   name: services-secrets
                   key: INTERNAL_SERVICE_KEY
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: integration-secrets
+                  key: TELEGRAM_BOT_TOKEN
+                  optional: true
+            - name: TELEGRAM_CHAT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: integration-secrets
+                  key: TELEGRAM_CHAT_ID
+                  optional: true
+            - name: SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: integration-secrets
+                  key: SMTP_USER
+                  optional: true
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: integration-secrets
+                  key: SMTP_PASSWORD
+                  optional: true
           ports:
             - name: http
               containerPort: 8000

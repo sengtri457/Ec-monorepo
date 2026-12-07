@@ -50,6 +50,41 @@ if ($googleClientId -and $googleClientSecret) {
         --dry-run=client -o yaml | kubectl apply -f - | Out-Null
 }
 
+# Sync optional Bakong / Telegram / SMTP credentials into Secret/integration-secrets
+$bakongApiToken = $env:BAKONG_API_TOKEN
+$telegramBotToken = $env:TELEGRAM_BOT_TOKEN
+$telegramChatId = $env:TELEGRAM_CHAT_ID
+$smtpUser = $env:SMTP_USER
+$smtpPassword = $env:SMTP_PASSWORD
+foreach ($envFile in @(
+    "$root\backend\services\payment-service\.env",
+    "$root\backend\services\notification-service\.env",
+    "$root\infrastructure\docker\.env",
+    "$root\.env"
+)) {
+    if (Test-Path $envFile) {
+        Get-Content $envFile | ForEach-Object {
+            if (-not $bakongApiToken -and $_ -match '^BAKONG_API_TOKEN=(.+)$') { $bakongApiToken = $matches[1].Trim().Trim('"').Trim("'") }
+            if (-not $telegramBotToken -and $_ -match '^TELEGRAM_BOT_TOKEN=(.+)$') { $telegramBotToken = $matches[1].Trim().Trim('"').Trim("'") }
+            if (-not $telegramChatId -and $_ -match '^TELEGRAM_CHAT_ID=(.+)$') { $telegramChatId = $matches[1].Trim().Trim('"').Trim("'") }
+            if (-not $smtpUser -and $_ -match '^SMTP_USER=(.+)$') { $smtpUser = $matches[1].Trim().Trim('"').Trim("'") }
+            if (-not $smtpPassword -and $_ -match '^SMTP_PASSWORD=(.+)$') { $smtpPassword = $matches[1].Trim().Trim('"').Trim("'") }
+        }
+    }
+}
+if ($bakongApiToken -or $telegramBotToken -or $telegramChatId -or $smtpUser -or $smtpPassword) {
+    Write-Host "`n>>> Syncing runtime integration credentials into Secret/integration-secrets..." -ForegroundColor Yellow
+    kubectl create namespace ecommerce-microservices --dry-run=client -o yaml | kubectl apply -f - | Out-Null
+    kubectl create secret generic integration-secrets `
+        --namespace ecommerce-microservices `
+        --from-literal="BAKONG_API_TOKEN=$bakongApiToken" `
+        --from-literal="TELEGRAM_BOT_TOKEN=$telegramBotToken" `
+        --from-literal="TELEGRAM_CHAT_ID=$telegramChatId" `
+        --from-literal="SMTP_USER=$smtpUser" `
+        --from-literal="SMTP_PASSWORD=$smtpPassword" `
+        --dry-run=client -o yaml | kubectl apply -f - | Out-Null
+}
+
 # 3. Apply Kustomize Overlay
 Write-Host "`n>>> Applying Kustomize configuration from $overlayPath..." -ForegroundColor Yellow
 kubectl apply -k $overlayPath

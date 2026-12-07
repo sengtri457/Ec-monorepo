@@ -1,0 +1,63 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: process-order-outbox
+  namespace: ecommerce-microservices
+  labels:
+    app: order-service
+    app.kubernetes.io/name: process-order-outbox
+    app.kubernetes.io/part-of: ecommerce-system
+spec:
+  schedule: "*/1 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app: process-order-outbox
+            app.kubernetes.io/part-of: ecommerce-system
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: outbox-worker
+              image: ec-order-service:latest
+              imagePullPolicy: IfNotPresent
+              command: ["python", "manage.py", "process_outbox"]
+              envFrom:
+                - configMapRef:
+                    name: services-config
+              env:
+                - name: DB_NAME
+                  value: "order_db"
+                - name: DB_USER
+                  value: "order_user"
+                - name: DB_PASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: services-secrets
+                      key: ORDER_DB_PASSWORD
+                - name: DJANGO_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: services-secrets
+                      key: DJANGO_SECRET_KEY
+                - name: JWT_SECRET_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: services-secrets
+                      key: JWT_SECRET_KEY
+                - name: INTERNAL_SERVICE_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: services-secrets
+                      key: INTERNAL_SERVICE_KEY
+              resources:
+                requests:
+                  memory: "64Mi"
+                  cpu: "25m"
+                limits:
+                  memory: "256Mi"
+                  cpu: "250m"

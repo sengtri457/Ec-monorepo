@@ -85,6 +85,12 @@ spec:
                 secretKeyRef:
                   name: services-secrets
                   key: INTERNAL_SERVICE_KEY
+            - name: BAKONG_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: integration-secrets
+                  key: BAKONG_API_TOKEN
+                  optional: true
           ports:
             - name: http
               containerPort: 8000

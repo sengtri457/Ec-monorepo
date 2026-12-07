@@ -5,6 +5,7 @@ namespace: ecommerce-microservices
 
 resources:
   - ../../base
+  - secrets/services-secrets.yaml
 
 patches:
   - path: patches/gateway-nodeport.yaml
