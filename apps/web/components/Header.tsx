@@ -138,7 +138,6 @@ export default function Header() {
                 alt="Clothes™ Logo"
                 fill
                 sizes="36px"
-                loading="eager"
                 className="object-contain"
               />
             </div>
