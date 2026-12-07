@@ -6,7 +6,7 @@ import {
   buildBakongKhqr,
   extractAccountIdFromKhqr,
 } from "@/lib/khqr";
-import { apiClient } from "@/lib/apiClient";
+import { apiClient, getApiBase } from "@/lib/apiClient";
 import { transformDjangoProduct, fetchCatalogProducts, deleteCustomerAddress } from "@/lib/api";
 import { getOrderById, saveOrder } from "@/lib/orders";
 import { setStorageItem, getStorageItem } from "@/lib/storage";
@@ -285,5 +285,53 @@ describe("apiClient & transformDjangoProduct", () => {
     expect(products[0].updatedAt).toBe("2026-12-01T00:00:00Z");
     expect(products[0].images?.[0].imageUrl).toBe("/a-alt.webp");
     expect(products[1].slug).toBe("item-25");
+  });
+
+  it("defaults getApiBase() to http://127.0.0.1/api/v1 on port 80", () => {
+    const prevPublic = process.env.NEXT_PUBLIC_API_URL;
+    const prevInternal = process.env.INTERNAL_API_URL;
+    delete process.env.NEXT_PUBLIC_API_URL;
+    delete process.env.INTERNAL_API_URL;
+    try {
+      expect(getApiBase()).toBe("http://127.0.0.1/api/v1");
+    } finally {
+      if (prevPublic !== undefined) process.env.NEXT_PUBLIC_API_URL = prevPublic;
+      if (prevInternal !== undefined) process.env.INTERNAL_API_URL = prevInternal;
+    }
+  });
+
+  it("attempts silent JWT refresh via /auth/refresh/ on 401 when refresh token exists", async () => {
+    setStorageItem("clothes_auth_token", "expired-access");
+    setStorageItem("clothes_refresh_token", "valid-refresh");
+    const eventSpy = vi.fn();
+    window.addEventListener("clothes:auth-expired", eventSpy);
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 401,
+        json: async () => ({ detail: "Access expired" }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ access: "fresh-access-tok", refresh: "fresh-refresh-tok" }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ id: 1, email: "user@clothes.ec" }),
+      } as Response);
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const data = await apiClient<{ id: number }>("/users/me/");
+    expect(data.id).toBe(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(String(fetchMock.mock.calls[1][0])).toContain("/auth/refresh/");
+    expect(getStorageItem("clothes_auth_token", null)).toBe("fresh-access-tok");
+    expect(eventSpy).not.toHaveBeenCalled();
+
+    window.removeEventListener("clothes:auth-expired", eventSpy);
   });
 });

@@ -435,15 +435,51 @@ interface DjangoOrderResponse {
   guest_access_token?: string;
   status: string;
   payment_status?: string;
+  payment_method?: string;
   items?: Array<{
     sku?: string;
     variant?: { product_id?: number; id?: number };
     size?: string;
     color?: string;
     product_title?: string;
+    product_thumbnail?: string;
     unit_price: string;
     quantity: number;
   }>;
+}
+
+export async function fetchOrCreateOrderPayment(
+  orderId: string,
+  orderNumber: string,
+  amountUsd: number,
+  amountKhr?: number,
+  orderToken?: string
+): Promise<{
+  id: string;
+  khqr_payload: string;
+  expires_at?: string;
+  amount_usd: string | number;
+  amount_khr: number;
+}> {
+  const headers = orderToken ? { "X-Order-Token": orderToken } : undefined;
+  try {
+    return await apiClient(`/payments/order/${orderId}/`, {
+      headers,
+      cache: "no-store",
+    });
+  } catch {
+    return apiClient(`/payments/`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        order_id: orderId,
+        order_number: orderNumber,
+        payment_method: "KHQR",
+        amount_usd: amountUsd.toFixed(2),
+        amount_khr: amountKhr || Math.round(amountUsd * 4100),
+      }),
+    });
+  }
 }
 
 /**
@@ -457,7 +493,10 @@ export async function fetchOrderDetail(
     let orderToken = token;
     if (!orderToken && typeof window !== "undefined") {
       const sp = new URLSearchParams(window.location.search);
-      orderToken = sp.get("token") || undefined;
+      orderToken =
+        sp.get("token") ||
+        window.sessionStorage.getItem(`order_token:${orderNumber}`) ||
+        undefined;
     }
 
     const data = await apiClient<DjangoOrderResponse>(`/orders/${orderNumber}/`, {
@@ -467,11 +506,12 @@ export async function fetchOrderDetail(
     });
 
     let detectedPaymentMethod: PaymentMethod =
+      (data.payment_method?.toLowerCase() as PaymentMethod) ||
       (data.payments?.[0]?.payment_method?.toLowerCase() as PaymentMethod) ||
       (data.payment_status === "UNPAID" ? "cod" : ("khqr" as PaymentMethod));
 
     const paymentOrderToken = orderToken || data.guest_access_token;
-    if (data.id) {
+    if (data.id && !data.payment_method) {
       try {
         const payRes = await apiClient<{ payment_method?: string }>(`/payments/order/${data.id}/`, {
           headers: paymentOrderToken ? { "X-Order-Token": paymentOrderToken } : undefined,
@@ -487,6 +527,8 @@ export async function fetchOrderDetail(
 
     return {
       id: data.order_number,
+      backendId: data.id,
+      guestAccessToken: data.guest_access_token,
       createdAt: data.created_at,
       customer: {
         name: data.customer_name,
@@ -513,7 +555,7 @@ export async function fetchOrderDetail(
         selectedColor: item.color,
         title: item.product_title || "Apparel Item",
         price: parseFloat(item.unit_price),
-        thumbnail: "/collection/ctrl-blazer.webp",
+        thumbnail: item.product_thumbnail || "/collection/ctrl-blazer.webp",
         quantity: item.quantity,
       })),
       subtotal: parseFloat(data.subtotal),
@@ -532,14 +574,20 @@ export async function fetchOrderDetail(
 }
 
 export async function fetchDeliveryTracking(
-  trackingNumber: string
+  trackingNumber: string,
+  riderToken?: string
 ): Promise<DeliveryShipment | null> {
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (riderToken) {
+      headers["X-Rider-Token"] = riderToken;
+    }
+    const qs = riderToken ? `?token=${encodeURIComponent(riderToken)}` : "";
     const res = await fetch(
-      `${getApiBase()}/orders/tracking/${encodeURIComponent(trackingNumber)}/`,
+      `${getApiBase()}/orders/tracking/${encodeURIComponent(trackingNumber)}/${qs}`,
       {
         cache: "no-store",
-        headers: { "Content-Type": "application/json" },
+        headers,
       }
     );
     if (!res.ok) {
@@ -572,6 +620,9 @@ export async function fetchDeliveryTracking(
       estimatedDeliveryAt: data.estimated_delivery_at,
       dispatchedAt: data.dispatched_at,
       deliveredAt: data.delivered_at,
+      deliveryOtp: data.delivery_otp,
+      proofPhotoUrl: data.proof_photo_url,
+      failureReason: data.failure_reason,
       timeline: (data.timeline || []).map((ev: DjangoTimelineEventResponse) => ({
         id: ev.id,
         status: ev.status,
@@ -613,6 +664,87 @@ export async function updateRiderLocation(
   }
 }
 
+export async function updateRiderStatus(
+  trackingNumber: string,
+  payload: {
+    status: "PICKED_UP" | "OUT_FOR_DELIVERY" | "DELIVERED" | "FAILED_ATTEMPT";
+    delivery_otp?: string;
+    proof_photo_url?: string;
+    failure_reason?: string;
+    notes?: string;
+  },
+  riderToken?: string
+): Promise<{ ok: boolean; error?: string; shipment?: DeliveryShipment }> {
+  try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (riderToken) {
+      headers["X-Rider-Token"] = riderToken;
+    }
+    const res = await fetch(
+      `${getApiBase()}/orders/tracking/${encodeURIComponent(trackingNumber)}/status/`,
+      {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify(payload),
+      }
+    );
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data?.error?.message || data?.detail || "Unable to update delivery status.",
+      };
+    }
+    return {
+      ok: true,
+      shipment: data
+        ? {
+            id: data.id,
+            orderNumber: data.order_number,
+            trackingNumber: data.tracking_number,
+            courierName: data.courier_name,
+            courierPhone: data.courier_phone,
+            driverName: data.driver_name,
+            driverPhone: data.driver_phone,
+            vehicleInfo: data.vehicle_info,
+            status: data.status,
+            shippingMethodCode: data.shipping_method_code,
+            destinationCity: data.destination_city,
+            destinationAddress: data.destination_address,
+            recipientName: data.recipient_name,
+            recipientPhone: data.recipient_phone,
+            originLat: parseFloat(data.origin_lat || "11.5761"),
+            originLng: parseFloat(data.origin_lng || "104.8988"),
+            destLat: parseFloat(data.dest_lat || "11.5564"),
+            destLng: parseFloat(data.dest_lng || "104.9282"),
+            currentLat: data.current_lat ? parseFloat(data.current_lat) : undefined,
+            currentLng: data.current_lng ? parseFloat(data.current_lng) : undefined,
+            heading: data.heading,
+            speed: data.speed,
+            estimatedDeliveryAt: data.estimated_delivery_at,
+            dispatchedAt: data.dispatched_at,
+            deliveredAt: data.delivered_at,
+            deliveryOtp: data.delivery_otp,
+            proofPhotoUrl: data.proof_photo_url,
+            failureReason: data.failure_reason,
+            timeline: (data.timeline || []).map((ev: DjangoTimelineEventResponse) => ({
+              id: ev.id,
+              status: ev.status,
+              title: ev.title,
+              description: ev.description,
+              location: ev.location,
+              occurred_at: ev.occurred_at,
+            })),
+            createdAt: data.created_at,
+            updatedAt: data.updated_at,
+          }
+        : undefined,
+    };
+  } catch {
+    return { ok: false, error: "Network error communicating with order service." };
+  }
+}
+
 interface PaginatedListResponse<T> {
   results?: T[];
 }
@@ -625,6 +757,8 @@ export async function fetchCustomerOrders(): Promise<Order[]> {
     const orderList = Array.isArray(res) ? res : res.results || [];
     return orderList.map((data: DjangoOrderResponse) => ({
       id: data.order_number,
+      backendId: data.id,
+      guestAccessToken: data.guest_access_token,
       createdAt: data.created_at,
       customer: {
         name: data.customer_name || "",
@@ -640,6 +774,7 @@ export async function fetchCustomerOrders(): Promise<Order[]> {
         shippingMethod: (data.shipping_method?.code as ShippingMethod) || "phnom_penh_express",
         shippingCost: parseFloat(String(data.shipping_cost || "0")),
         paymentMethod:
+          (data.payment_method?.toLowerCase() as PaymentMethod) ||
           (data.payments?.[0]?.payment_method?.toLowerCase() as PaymentMethod) ||
           (data.payment_status === "UNPAID" ? "cod" : ("khqr" as PaymentMethod)),
         orderNotes: data.order_notes,
@@ -653,7 +788,7 @@ export async function fetchCustomerOrders(): Promise<Order[]> {
         selectedColor: item.color,
         title: item.product_title || "Apparel Item",
         price: parseFloat(String(item.unit_price || "0")),
-        thumbnail: "/collection/ctrl-blazer.webp",
+        thumbnail: item.product_thumbnail || "/collection/ctrl-blazer.webp",
         quantity: item.quantity,
       })),
       subtotal: parseFloat(String(data.subtotal || "0")),
@@ -733,6 +868,121 @@ export async function deleteCustomerAddress(id: number): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+export async function changePassword(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<{ message: string }> {
+  return apiClient<{ message: string }>("/auth/password/change/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function requestPasswordReset(email: string): Promise<{ message: string }> {
+  return apiClient<{ message: string }>("/auth/password/reset-request/", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function confirmPasswordReset(payload: {
+  token: string;
+  new_password: string;
+}): Promise<{ message: string }> {
+  return apiClient<{ message: string }>("/auth/password/reset-confirm/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function cancelCustomerOrder(
+  orderNumber: string,
+  reason = "",
+  orderToken?: string
+): Promise<{ ok: boolean; error?: string }> {
+  const token =
+    orderToken ||
+    (typeof window !== "undefined"
+      ? window.sessionStorage.getItem(`order_token:${orderNumber}`) || undefined
+      : undefined);
+  await apiClient(`/orders/${encodeURIComponent(orderNumber)}/cancel/`, {
+    method: "POST",
+    params: token ? { token } : undefined,
+    headers: token ? { "X-Order-Token": token } : undefined,
+    body: JSON.stringify({ reason }),
+  });
+  return { ok: true };
+}
+
+export async function requestOrderReturn(
+  orderNumber: string,
+  reason: string,
+  orderToken?: string
+): Promise<{ ok: boolean; id?: string; status?: string }> {
+  const token =
+    orderToken ||
+    (typeof window !== "undefined"
+      ? window.sessionStorage.getItem(`order_token:${orderNumber}`) || undefined
+      : undefined);
+  const res = await apiClient<{ id: string; status: string }>(
+    `/orders/${encodeURIComponent(orderNumber)}/returns/`,
+    {
+      method: "POST",
+      params: token ? { token } : undefined,
+      headers: token ? { "X-Order-Token": token } : undefined,
+      body: JSON.stringify({ reason }),
+    }
+  );
+  return { ok: true, id: res.id, status: res.status };
+}
+
+export interface ServerCartItemPayload {
+  id?: number;
+  variant_id: number;
+  product_title?: string;
+  sku?: string;
+  size?: string;
+  color?: string;
+  unit_price?: number | string;
+  quantity: number;
+  is_selected?: boolean;
+}
+
+export async function fetchServerCart(): Promise<ServerCartItemPayload[]> {
+  try {
+    const res = await apiClient<{ items?: ServerCartItemPayload[] }>("/cart/", {
+      cache: "no-store",
+    });
+    return res?.items || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function syncServerCartItem(
+  item: ServerCartItemPayload
+): Promise<ServerCartItemPayload[]> {
+  try {
+    const res = await apiClient<{ items?: ServerCartItemPayload[] }>("/cart/items/", {
+      method: "POST",
+      body: JSON.stringify(item),
+    });
+    return res?.items || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function removeServerCartItem(itemId: number): Promise<void> {
+  try {
+    await apiClient(`/cart/items/${itemId}/`, {
+      method: "DELETE",
+    });
+  } catch {
+    // Preserve optimistic local cart state
   }
 }
 

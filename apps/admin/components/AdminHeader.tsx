@@ -3,20 +3,24 @@
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { useRouter } from "next/navigation";
 import {
   Search,
   Building2,
   Plus,
   LogOut,
   ExternalLink,
+  X,
 } from "lucide-react";
 import { useAdminAuth } from "@/context/AdminAuthContext";
 import { getApiBase, getStoreUrl } from "@/lib/adminApiClient";
 import NotificationBell from "@/components/NotificationBell";
 
 export function AdminHeader() {
+  const router = useRouter();
   const { user, logout } = useAdminAuth();
   const [gatewayOnline, setGatewayOnline] = useState(true);
+  const [gatewayLabel, setGatewayLabel] = useState("Gateway");
   const [storeUrl, setStoreUrl] = useState(
     process.env.NEXT_PUBLIC_STORE_URL || "http://localhost:3000"
   );
@@ -25,7 +29,25 @@ export function AdminHeader() {
 
   useEffect(() => {
     setStoreUrl(getStoreUrl());
+    try {
+      const parsed = new URL(getApiBase());
+      setGatewayLabel(parsed.host);
+    } catch {
+      setGatewayLabel("Gateway");
+    }
   }, []);
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = searchQuery.trim();
+    if (!q) return;
+    const isSkuQuery = /^(SKU|CLO-|[A-Z0-9]+-[A-Z0-9-]+)/i.test(q) && !/^ORD-/i.test(q);
+    if (isSkuQuery) {
+      router.push(`/inventory?search=${encodeURIComponent(q)}`);
+    } else {
+      router.push(`/orders?search=${encodeURIComponent(q)}`);
+    }
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -115,7 +137,10 @@ export function AdminHeader() {
         </a>
 
         {/* Global Search Bar with ⌘K badge */}
-        <div className="relative w-full max-w-[340px] min-w-0">
+        <form
+          onSubmit={handleSearchSubmit}
+          className="relative w-full max-w-[340px] min-w-0"
+        >
           <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-neutral-400">
             <Search className="w-4 h-4" />
           </div>
@@ -125,9 +150,20 @@ export function AdminHeader() {
             placeholder="Search orders, SKU, courier or products..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-14 py-2 text-xs bg-neutral-50/80 hover:bg-neutral-50 focus:bg-white text-neutral-800 placeholder-neutral-400 border border-neutral-200/80 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434] transition-all"
+            aria-label="Global admin search"
+            className="w-full pl-10 pr-16 py-2 text-xs bg-neutral-50/80 hover:bg-neutral-50 focus:bg-white text-neutral-800 placeholder-neutral-400 border border-neutral-200/80 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-[#944434]/20 focus:border-[#944434] transition-all"
           />
-          <div className="absolute inset-y-0 right-0 pr-3 flex items-center">
+          <div className="absolute inset-y-0 right-0 pr-3 flex items-center gap-1">
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear search"
+                className="p-0.5 text-neutral-400 hover:text-neutral-700 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
             <kbd
               onClick={() => searchInputRef.current?.focus()}
               className="px-1.5 py-0.5 text-[10px] font-semibold text-neutral-400 hover:text-neutral-700 bg-white border border-neutral-200 rounded shadow-2xs cursor-pointer select-none transition-colors"
@@ -136,27 +172,33 @@ export function AdminHeader() {
               ⌘K
             </kbd>
           </div>
-        </div>
+        </form>
       </div>
 
       {/* Right side: Realtime status, Hub location, Notification & Actions */}
       <div className="flex items-center gap-2 sm:gap-3.5 shrink-0">
         {/* Realtime Gateway Status Pill */}
-        <div className="hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FDF2F0] border border-[#FADAD6] text-[11px] font-medium text-[#944434]">
+        <div
+          className={`hidden md:flex items-center gap-2 px-3.5 py-1.5 rounded-full border text-[11px] font-medium ${
+            gatewayOnline
+              ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+              : "bg-amber-50 border-amber-200 text-amber-800"
+          }`}
+        >
           <span className="relative flex h-2 w-2">
             <span
               className={`absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                gatewayOnline ? "animate-ping bg-[#E05238]" : "bg-amber-500"
+                gatewayOnline ? "animate-ping bg-emerald-500" : "bg-amber-500"
               }`}
             />
             <span
               className={`relative inline-flex rounded-full h-2 w-2 ${
-                gatewayOnline ? "bg-[#E05238]" : "bg-amber-500"
+                gatewayOnline ? "bg-emerald-500" : "bg-amber-500"
               }`}
             />
           </span>
           <span className="whitespace-nowrap font-sans">
-            {gatewayOnline ? "Gateway (Port 80): Connected" : "Gateway Offline"}
+            {gatewayOnline ? `Gateway (${gatewayLabel}): Connected` : `Gateway (${gatewayLabel}): Offline`}
           </span>
         </div>
 

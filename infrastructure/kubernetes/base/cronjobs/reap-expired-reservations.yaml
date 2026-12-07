@@ -18,6 +18,7 @@ spec:
         metadata:
           labels:
             app: reap-expired-reservations
+            app.kubernetes.io/component: backend-service
             app.kubernetes.io/part-of: ecommerce-system
         spec:
           restartPolicy: OnFailure

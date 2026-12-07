@@ -49,7 +49,7 @@ export default function PiecesList({ products }: PiecesListProps) {
           The Core Wardrobe
         </h2>
         <p className="max-w-[36ch] text-sm text-ink-soft leading-relaxed">
-          Versatile essentials designed to mix, match, and stay crisp all day—crafted for all-day comfort in tropical weather.
+          Versatile essentials designed to mix, match, and stay crisp all day, crafted for tropical weather.
         </p>
       </div>
 

@@ -634,3 +634,179 @@ class TestOrderService:
             assert str(order.id) in payload["idempotency_key"]
             assert payload["metadata"]["total_usd"] == "66.00"
 
+    @patch('apps.orders.client.ProductServiceClient.reserve_stock')
+    @patch('apps.orders.client.ProductServiceClient.extend_stock')
+    def test_internal_extend_reservation_re_reserves_or_fails_closed(
+        self, mock_extend, mock_reserve, api_client, shipping_method
+    ):
+        from apps.orders.models import OrderItem
+        old_res_id = uuid.uuid4()
+        new_res_id = str(uuid.uuid4())
+        order = Order.objects.create(
+            order_number="CLO-20261205-EXT",
+            customer_name="Extend User",
+            customer_email="ext@example.com",
+            customer_phone="012777888",
+            city_province="Phnom Penh",
+            street_address="St 1",
+            shipping_method=shipping_method,
+            stock_reservation_id=old_res_id,
+            subtotal=Decimal("30.00"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("30.00"),
+            status="PENDING",
+            payment_status="UNPAID",
+        )
+        OrderItem.objects.create(
+            order=order,
+            variant_id=10,
+            product_title="Tee",
+            sku="TEE-10",
+            unit_price=Decimal("30.00"),
+            quantity=1,
+            line_total=Decimal("30.00"),
+        )
+
+        # 1. Existing reservation extended
+        mock_extend.return_value = (True, 200)
+        r1 = api_client.post(
+            f"/internal/orders/{order.id}/extend-reservation/",
+            {"ttl_minutes": 15},
+            format="json",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        assert r1.status_code == status.HTTP_200_OK
+
+        # 2. Expired -> re-reserves and updates stock_reservation_id
+        mock_extend.return_value = (False, 409)
+        mock_reserve.return_value = {"id": new_res_id, "items": []}
+        r2 = api_client.post(
+            f"/internal/orders/{order.id}/extend-reservation/",
+            {"ttl_minutes": 15},
+            format="json",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        assert r2.status_code == status.HTTP_200_OK
+        order.refresh_from_db()
+        assert str(order.stock_reservation_id) == new_res_id
+
+        # 3. Expired + out of stock -> 409 STOCK_UNAVAILABLE
+        from rest_framework.exceptions import ValidationError as DRFValidationError
+        mock_reserve.side_effect = DRFValidationError("Insufficient stock")
+        r3 = api_client.post(
+            f"/internal/orders/{order.id}/extend-reservation/",
+            {"ttl_minutes": 15},
+            format="json",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        assert r3.status_code == status.HTTP_409_CONFLICT
+        assert r3.json()["error"]["code"] == "STOCK_UNAVAILABLE"
+
+    @patch('apps.orders.client.ProductServiceClient.release_stock', return_value=True)
+    def test_customer_self_cancel_pending_order_releases_stock_and_cancels_shipment(
+        self, mock_release, api_client, shipping_method
+    ):
+        from apps.orders.fulfillment import FulfillmentService
+
+        res_id = uuid.uuid4()
+        order = Order.objects.create(
+            order_number="CLO-SELF-CANCEL-1",
+            customer_name="Dara",
+            customer_email="dara@example.com",
+            customer_phone="012111222",
+            city_province="Phnom Penh",
+            street_address="St 51",
+            shipping_method=shipping_method,
+            stock_reservation_id=res_id,
+            subtotal=Decimal("50.00"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("50.00"),
+            status="CONFIRMED",
+            payment_status="UNPAID",
+            payment_method="COD",
+        )
+        shipment = FulfillmentService.create_shipment_for_order(order)
+
+        resp = api_client.post(
+            f"/api/v1/orders/{order.order_number}/cancel/",
+            {"reason": "Ordered wrong size"},
+            format="json",
+            HTTP_X_ORDER_TOKEN=order.guest_access_token,
+        )
+        assert resp.status_code == status.HTTP_200_OK
+        order.refresh_from_db()
+        shipment.refresh_from_db()
+        assert order.status == "CANCELLED"
+        assert shipment.status == "RETURNED"
+        mock_release.assert_called_once_with(str(res_id), allow_restock_confirmed=True)
+
+    def test_customer_self_cancel_blocked_after_shipped(self, api_client, shipping_method):
+        order = Order.objects.create(
+            order_number="CLO-SELF-SHIPPED-1",
+            customer_name="Dara",
+            customer_email="dara@example.com",
+            customer_phone="012111222",
+            city_province="Phnom Penh",
+            street_address="St 51",
+            shipping_method=shipping_method,
+            subtotal=Decimal("50.00"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("50.00"),
+            status="SHIPPED",
+            payment_status="PAID",
+        )
+        resp = api_client.post(
+            f"/api/v1/orders/{order.order_number}/cancel/",
+            {"reason": "Too late"},
+            format="json",
+            HTTP_X_ORDER_TOKEN=order.guest_access_token,
+        )
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_customer_return_request_allowed_only_for_delivered_orders(self, api_client, shipping_method):
+        processing_order = Order.objects.create(
+            order_number="CLO-RMA-NOTDEL-1",
+            customer_name="Nita",
+            customer_email="nita@example.com",
+            customer_phone="012222333",
+            city_province="Phnom Penh",
+            street_address="St 63",
+            shipping_method=shipping_method,
+            subtotal=Decimal("45.00"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("45.00"),
+            status="PROCESSING",
+            payment_status="PAID",
+        )
+        bad = api_client.post(
+            f"/api/v1/orders/{processing_order.order_number}/returns/",
+            {"reason": "Size issue"},
+            format="json",
+            HTTP_X_ORDER_TOKEN=processing_order.guest_access_token,
+        )
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+
+        delivered_order = Order.objects.create(
+            order_number="CLO-RMA-DEL-1",
+            customer_name="Nita",
+            customer_email="nita@example.com",
+            customer_phone="012222333",
+            city_province="Phnom Penh",
+            street_address="St 63",
+            shipping_method=shipping_method,
+            subtotal=Decimal("45.00"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("45.00"),
+            status="DELIVERED",
+            payment_status="PAID",
+        )
+        ok = api_client.post(
+            f"/api/v1/orders/{delivered_order.order_number}/returns/",
+            {"reason": "Size slightly small"},
+            format="json",
+            HTTP_X_ORDER_TOKEN=delivered_order.guest_access_token,
+        )
+        assert ok.status_code == status.HTTP_201_CREATED
+        assert ok.json()["status"] == "REQUESTED"
+        assert float(ok.json()["refund_amount_usd"]) == 45.0
+

@@ -48,6 +48,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'apps.core.middleware.RequestIDMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -84,7 +85,7 @@ DB_PASSWORD = os.environ.get('DB_PASSWORD', '')
 DB_HOST = os.environ.get('DB_HOST', '')
 DB_PORT = os.environ.get('DB_PORT', '5432')
 
-if not is_test and (DB_ENGINE == 'django.db.backends.postgresql' or (DB_HOST and DB_USER)):
+if (not is_test or os.environ.get('USE_POSTGRES_IN_TESTS') == 'True') and (DB_ENGINE == 'django.db.backends.postgresql' or (DB_HOST and DB_USER)):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
@@ -156,3 +157,25 @@ BAKONG_API_URL = os.environ.get('BAKONG_API_URL', 'https://api-bakong.nbc.gov.kh
 BAKONG_API_TOKEN = os.environ.get('BAKONG_API_TOKEN', '')
 KHQR_EXPIRATION_MINUTES = int(os.environ.get('KHQR_EXPIRATION_MINUTES', '15'))
 BAKONG_POLL_COOLDOWN_SECONDS = int(os.environ.get('BAKONG_POLL_COOLDOWN_SECONDS', '3'))
+
+SERVICE_NAME = 'payment-service'
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'json': {'format': '%(message)s'},
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'json',
+        },
+    },
+    'loggers': {
+        'ec.request': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}

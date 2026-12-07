@@ -224,3 +224,105 @@ class TestAdminOrders:
         assert res.data['error']['code'] == 'ORDER_ALREADY_CANCELLED'
         order.refresh_from_db()
         assert order.status == "CANCELLED"
+
+    def test_admin_status_transition_syncs_delivery_shipment_and_timeline(self, api_client, shipping_method):
+        from apps.orders.fulfillment import FulfillmentService
+
+        order = Order.objects.create(
+            order_number="ORD-TEST-SYNC-1",
+            customer_name="Sync Customer",
+            customer_email="sync@example.com",
+            customer_phone="012555111",
+            city_province="Phnom Penh",
+            street_address="St 310",
+            shipping_method=shipping_method,
+            subtotal=Decimal("40.00"),
+            shipping_cost=Decimal("2.50"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("42.50"),
+            status="PROCESSING",
+            payment_status="PAID",
+        )
+        shipment = FulfillmentService.create_shipment_for_order(order)
+        assert shipment.status == "PACKED"
+
+        resp = api_client.patch(
+            f"/api/v1/orders/admin/{order.order_number}/status/",
+            {"status": "DELIVERED", "notes": "Delivered by rider"},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_200_OK
+        shipment.refresh_from_db()
+        assert shipment.status == "DELIVERED"
+        assert shipment.delivered_at is not None
+        assert shipment.timeline.filter(status="DELIVERED").exists()
+
+    def test_admin_dashboard_stats_returns_real_sales_series(self, api_client, shipping_method):
+        Order.objects.create(
+            order_number="ORD-TEST-SERIES-1",
+            customer_name="Series User",
+            customer_email="series@example.com",
+            customer_phone="012444555",
+            city_province="Phnom Penh",
+            street_address="St 51",
+            shipping_method=shipping_method,
+            subtotal=Decimal("60.00"),
+            shipping_cost=Decimal("0.00"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("60.00"),
+            status="CONFIRMED",
+            payment_status="PAID",
+        )
+        resp = api_client.get("/api/v1/orders/admin/stats/")
+        assert resp.status_code == status.HTTP_200_OK
+        data = resp.json()
+        assert "sales_series" in data
+        assert set(data["sales_series"].keys()) == {"7d", "30d", "90d"}
+        assert len(data["sales_series"]["7d"]) == 7
+        assert sum(pt["revenue"] for pt in data["sales_series"]["7d"]) >= 60.0
+
+    @patch('apps.orders.client.PaymentServiceClient.refund_order', return_value=True)
+    @patch('apps.orders.client.ProductServiceClient.release_stock', return_value=True)
+    def test_admin_rma_refund_restocks_inventory_and_triggers_payment_refund(
+        self, mock_release, mock_refund, api_client, shipping_method
+    ):
+        from apps.orders.models import ReturnRequest
+
+        res_id = "12345678-abcd-ef01-2345-6789abcdef99"
+        order = Order.objects.create(
+            order_number="ORD-RMA-REFUND-1",
+            customer_name="RMA Customer",
+            customer_email="rma@example.com",
+            customer_phone="012333444",
+            city_province="Phnom Penh",
+            street_address="St 200",
+            shipping_method=shipping_method,
+            subtotal=Decimal("75.00"),
+            shipping_cost=Decimal("0.00"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("75.00"),
+            status="DELIVERED",
+            payment_status="PAID",
+            stock_reservation_id=res_id,
+        )
+        rma = ReturnRequest.objects.create(
+            order=order,
+            reason="Wrong color",
+            status="RECEIVED",
+            refund_amount_usd=Decimal("75.00"),
+        )
+
+        resp = api_client.patch(
+            f"/api/v1/orders/admin/returns/{rma.id}/",
+            {"status": "REFUNDED", "admin_notes": "Inspected and restocked"},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_200_OK
+        rma.refresh_from_db()
+        order.refresh_from_db()
+        assert rma.status == "REFUNDED"
+        assert rma.restocked_at is not None
+        assert rma.refunded_at is not None
+        assert order.payment_status == "REFUNDED"
+        mock_release.assert_called_once_with(res_id, allow_restock_confirmed=True)
+        mock_refund.assert_called_once()

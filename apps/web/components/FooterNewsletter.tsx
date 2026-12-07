@@ -31,7 +31,7 @@ export default function FooterNewsletter() {
           Receive Early Access &amp; Editorial Drops
         </p>
         <p className="mt-1.5 text-xs text-paper/75 leading-relaxed font-sans">
-          Subscribe for private capsule drop alerts, priority restocks, and local styling advice. Enjoy 10% off your inaugural order.
+          Subscribe for private capsule drop alerts, priority restocks, and local styling advice from our Phnom Penh studio.
         </p>
       </div>
 
@@ -45,11 +45,7 @@ export default function FooterNewsletter() {
               </span>
             </div>
             <p className="mt-1 text-[11px] text-paper/85">
-              Use code{" "}
-              <strong className="text-paper underline tracking-wider font-bold">
-                WELCOME10
-              </strong>{" "}
-              at checkout for 10% off.
+              You are registered for upcoming capsule release notifications and restock alerts.
             </p>
           </div>
         ) : (

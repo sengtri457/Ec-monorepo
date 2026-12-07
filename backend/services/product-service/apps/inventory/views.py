@@ -18,7 +18,11 @@ from apps.inventory.serializers import (
 
 from apps.core.permissions import IsInternalService
 from apps.core.admin_permissions import IsAdminOrStaffUser
-from apps.inventory.services import ReservationNotFoundError, ReservationService
+from apps.inventory.services import (
+    ReservationExpiredError,
+    ReservationNotFoundError,
+    ReservationService,
+)
 
 class VariantStockDetailView(APIView):
     permission_classes = [permissions.AllowAny]
@@ -166,6 +170,31 @@ class ConfirmStockReservationView(APIView):
             )
         return Response(StockReservationDetailSerializer(reservation).data, status=status.HTTP_200_OK)
 
+
+class ExtendStockReservationView(APIView):
+    permission_classes = [IsInternalService]
+
+    def post(self, request, reservation_id):
+        try:
+            ttl_minutes = int(request.data.get('ttl_minutes', 15))
+        except (TypeError, ValueError):
+            ttl_minutes = 15
+        ttl_minutes = max(1, min(ttl_minutes, 120))
+
+        try:
+            reservation = ReservationService.extend_reservation(reservation_id, ttl_minutes=ttl_minutes)
+        except ReservationNotFoundError:
+            return Response(
+                {"error": {"code": "RESERVATION_NOT_FOUND", "message": "Reservation not found."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        except ReservationExpiredError as exc:
+            return Response(
+                {"error": {"code": "RESERVATION_EXPIRED", "message": str(exc)}},
+                status=status.HTTP_409_CONFLICT,
+            )
+        return Response(StockReservationDetailSerializer(reservation).data, status=status.HTTP_200_OK)
+
 class AdminInventoryListView(APIView):
     permission_classes = [IsAdminOrStaffUser]
 
@@ -188,9 +217,28 @@ class AdminInventoryListView(APIView):
         if category and category != 'all':
             qs = qs.filter(product__category__slug=category)
 
-        serializer = AdminInventoryItemSerializer(qs, many=True)
+        raw_limit = request.query_params.get('limit', '50')
+        raw_offset = request.query_params.get('offset', '0')
+        try:
+            limit = int(raw_limit)
+            offset = int(raw_offset)
+        except (TypeError, ValueError):
+            return Response(
+                {"error": {"code": "INVALID_PAGINATION", "message": "limit and offset must be valid integers."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if limit < 1 or limit > 200 or offset < 0:
+            return Response(
+                {"error": {"code": "INVALID_PAGINATION", "message": "limit must be between 1 and 200 and offset must be >= 0."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        total_count = qs.count()
+        page_qs = qs[offset:offset + limit]
+        serializer = AdminInventoryItemSerializer(page_qs, many=True)
         return Response({
-            "count": qs.count(),
+            "count": total_count,
             "results": serializer.data
         }, status=status.HTTP_200_OK)
 

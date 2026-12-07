@@ -132,10 +132,20 @@ export default function InvoiceClient({ orderId, token }: InvoiceClientProps) {
     ? "Phnom Penh Standard (Next Day Delivery)"
     : `Provincial Delivery (${order.customer.cityProvince})`;
 
-  const isPaid = order.paymentStatus === "PAID" || order.status === "processing" || order.status === "delivered";
+  const upperPaymentStatus = (order.paymentStatus || "").toUpperCase();
+  const isPaid = upperPaymentStatus === "PAID";
+  const isRefunded = upperPaymentStatus === "REFUNDED";
+  const isCancelled = (order.status || "").toLowerCase() === "cancelled";
 
-  const paymentBadge = isPaid
-    ? { label: "Paid via KHQR", color: "bg-sage/10 text-sage border-sage/30" }
+  const paymentBadge = isRefunded
+    ? { label: "Refunded", color: "bg-surface text-ink border-border-strong" }
+    : isCancelled
+    ? { label: "Cancelled", color: "bg-surface text-ink-soft border-border-strong" }
+    : isPaid
+    ? {
+        label: order.customer.paymentMethod === "cod" ? "Paid (COD)" : "Paid via KHQR",
+        color: "bg-sage/10 text-sage border-sage/30",
+      }
     : order.customer.paymentMethod === "cod"
     ? { label: "Cash on Delivery", color: "bg-surface text-ink-soft border-border-strong" }
     : order.customer.paymentMethod === "card"
@@ -316,9 +326,25 @@ export default function InvoiceClient({ orderId, token }: InvoiceClientProps) {
             <span className="type-label text-[10px] uppercase tracking-wider text-ink-soft block">
               Payment Status
             </span>
-            <span className="text-xs font-semibold text-forest mt-0.5 inline-flex items-center gap-1">
-              <span className="h-1.5 w-1.5 rounded-full bg-forest" />
-              {order.customer.paymentMethod === "cod" ? "Due at Delivery" : "Paid"}
+            <span
+              className={`text-xs font-semibold mt-0.5 inline-flex items-center gap-1 ${
+                isPaid ? "text-forest" : isCancelled || isRefunded ? "text-ink-soft" : "text-amber-800"
+              }`}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  isPaid ? "bg-forest" : isCancelled || isRefunded ? "bg-ink-soft" : "bg-amber-600"
+                }`}
+              />
+              {isPaid
+                ? "Paid"
+                : isRefunded
+                ? "Refunded"
+                : isCancelled
+                ? "Cancelled"
+                : order.customer.paymentMethod === "cod"
+                ? "Due at Delivery"
+                : "Awaiting Payment"}
             </span>
           </div>
         </div>

@@ -46,6 +46,40 @@ if [[ -n "$GOOGLE_ID" && -n "$GOOGLE_SECRET" ]]; then
     --dry-run=client -o yaml | kubectl apply -f - > /dev/null
 fi
 
+# Sync optional Bakong / Telegram / SMTP credentials into Secret/integration-secrets
+BAKONG_TOKEN="${BAKONG_API_TOKEN:-}"
+TG_TOKEN="${TELEGRAM_BOT_TOKEN:-}"
+TG_CHAT="${TELEGRAM_CHAT_ID:-}"
+MAIL_USER="${SMTP_USER:-}"
+MAIL_PASS="${SMTP_PASSWORD:-}"
+for env_file in \
+  "${ROOT_DIR}/backend/services/payment-service/.env" \
+  "${ROOT_DIR}/backend/services/notification-service/.env" \
+  "${ROOT_DIR}/infrastructure/docker/.env" \
+  "${ROOT_DIR}/.env"; do
+  if [[ -f "$env_file" ]]; then
+    [[ -z "$BAKONG_TOKEN" ]] && BAKONG_TOKEN="$(read_env_val BAKONG_API_TOKEN "$env_file")"
+    [[ -z "$TG_TOKEN" ]] && TG_TOKEN="$(read_env_val TELEGRAM_BOT_TOKEN "$env_file")"
+    [[ -z "$TG_CHAT" ]] && TG_CHAT="$(read_env_val TELEGRAM_CHAT_ID "$env_file")"
+    [[ -z "$MAIL_USER" ]] && MAIL_USER="$(read_env_val SMTP_USER "$env_file")"
+    [[ -z "$MAIL_PASS" ]] && MAIL_PASS="$(read_env_val SMTP_PASSWORD "$env_file")"
+  fi
+done
+
+if [[ -n "$BAKONG_TOKEN" || -n "$TG_TOKEN" || -n "$TG_CHAT" || -n "$MAIL_USER" || -n "$MAIL_PASS" ]]; then
+  echo ""
+  echo ">>> Syncing runtime integration credentials into Secret/integration-secrets..."
+  kubectl create namespace ecommerce-microservices --dry-run=client -o yaml | kubectl apply -f - > /dev/null
+  kubectl create secret generic integration-secrets \
+    --namespace ecommerce-microservices \
+    --from-literal="BAKONG_API_TOKEN=${BAKONG_TOKEN}" \
+    --from-literal="TELEGRAM_BOT_TOKEN=${TG_TOKEN}" \
+    --from-literal="TELEGRAM_CHAT_ID=${TG_CHAT}" \
+    --from-literal="SMTP_USER=${MAIL_USER}" \
+    --from-literal="SMTP_PASSWORD=${MAIL_PASS}" \
+    --dry-run=client -o yaml | kubectl apply -f - > /dev/null
+fi
+
 # 3. Apply Kustomize Overlay
 echo ""
 echo ">>> Applying Kustomize configuration from ${OVERLAY_PATH}..."

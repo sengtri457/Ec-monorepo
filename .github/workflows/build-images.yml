@@ -1,15 +1,30 @@
-name: Build Docker Images
+name: Build & Scan Container Images
 
 on:
   push:
     branches: [ development, main ]
   pull_request:
-    branches: [ main ]
+    branches: [ development, main ]
 
 jobs:
-  build-docker-images:
-    name: Build Service Container Images
+  validate-manifests:
+    name: Validate Docker Compose & Kubernetes Kustomize
     runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate Docker Compose Config
+        run: docker compose -f infrastructure/docker/docker-compose.yml --profile all config --quiet
+
+      - name: Validate Kubernetes Kustomize Local Overlay
+        run: kubectl kustomize infrastructure/kubernetes/overlays/local > /dev/null
+
+  build-docker-images:
+    name: Build & Trivy Scan (${{ matrix.service.name }})
+    runs-on: ubuntu-latest
+    needs: [validate-manifests]
 
     strategy:
       fail-fast: false
@@ -41,6 +56,8 @@ jobs:
             build_args: |
               NEXT_PUBLIC_API_URL=http://localhost:80/api/v1
               NEXT_PUBLIC_STORE_URL=http://localhost:3000
+              NEXT_PUBLIC_SITE_URL=http://localhost:3000
+              NEXT_PUBLIC_ALLOW_DEMO_PAYMENT=false
           - name: admin
             context: .
             dockerfile: apps/admin/Dockerfile
@@ -62,4 +79,14 @@ jobs:
           file: ${{ matrix.service.dockerfile }}
           build-args: ${{ matrix.service.build_args }}
           push: false
+          load: true
           tags: ec-${{ matrix.service.name }}:latest
+
+      - name: Run Trivy Vulnerability Scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ec-${{ matrix.service.name }}:latest
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'

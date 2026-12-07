@@ -50,6 +50,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'apps.core.middleware.RequestIDMiddleware',
     'corsheaders.middleware.CorsMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -86,7 +87,7 @@ DB_PASSWORD = os.environ.get('DB_PASSWORD', '')
 DB_HOST = os.environ.get('DB_HOST', '')
 DB_PORT = os.environ.get('DB_PORT', '5432')
 
-if not is_test and (DB_ENGINE == 'django.db.backends.postgresql' or (DB_HOST and DB_USER)):
+if (not is_test or os.environ.get('USE_POSTGRES_IN_TESTS') == 'True') and (DB_ENGINE == 'django.db.backends.postgresql' or (DB_HOST and DB_USER)):
     DATABASES = {
         'default': {
             'ENGINE': 'django.db.backends.postgresql',
@@ -146,3 +147,25 @@ INTERNAL_SERVICE_KEY = os.environ.get(
     'INTERNAL_SERVICE_KEY',
     'ec-internal-shared-secret-key-2026' if (DEBUG or is_test) else '',
 )
+
+SERVICE_NAME = 'order-service'
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'formatters': {
+        'json': {'format': '%(message)s'},
+    },
+    'handlers': {
+        'console': {
+            'class': 'logging.StreamHandler',
+            'formatter': 'json',
+        },
+    },
+    'loggers': {
+        'ec.request': {
+            'handlers': ['console'],
+            'level': 'INFO',
+            'propagate': False,
+        },
+    },
+}

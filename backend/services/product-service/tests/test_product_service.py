@@ -256,3 +256,34 @@ class TestProductService:
         StockReservationItem.objects.create(reservation=stale_pending, variant=v1, quantity=1)
         res2 = internal_api_client.post(f'/internal/inventory/reservations/{stale_pending.id}/confirm/')
         assert res2.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_extend_reservation_extends_pending_and_rejects_expired(self, internal_api_client, setup_catalog):
+        _, _, v1, _ = setup_catalog
+        create_resp = internal_api_client.post(
+            "/internal/inventory/reservations/",
+            {"order_id": "CLO-EXT-1", "items": [{"variant_id": v1.id, "quantity": 1}], "ttl_minutes": 5},
+            format="json",
+        )
+        assert create_resp.status_code == status.HTTP_201_CREATED
+        res_id = create_resp.data["id"]
+        old_exp = create_resp.data["expires_at"]
+
+        ext_resp = internal_api_client.post(
+            f"/internal/inventory/reservations/{res_id}/extend/",
+            {"ttl_minutes": 15},
+            format="json",
+        )
+        assert ext_resp.status_code == status.HTTP_200_OK
+        assert ext_resp.data["expires_at"] > old_exp
+
+        StockReservation.objects.filter(id=res_id).update(
+            status="EXPIRED",
+            expires_at=timezone.now() - datetime.timedelta(minutes=2),
+        )
+        expired_ext = internal_api_client.post(
+            f"/internal/inventory/reservations/{res_id}/extend/",
+            {"ttl_minutes": 15},
+            format="json",
+        )
+        assert expired_ext.status_code == status.HTTP_409_CONFLICT
+        assert expired_ext.data["error"]["code"] == "RESERVATION_EXPIRED"

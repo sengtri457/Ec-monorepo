@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useTransition, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
@@ -18,7 +18,18 @@ export default function CheckoutPage() {
   const [isPending, startTransition] = useTransition();
   const [isSubmitted, setIsSubmitted] = useState(false);
   const { isLoaded, selectedItems: items, selectedItemCount: itemCount, selectedSubtotal: subtotal, removeSelectedItems } = useCart();
-  const { isLoaded: isAuthLoaded, user, loginWithDemo } = useAuth();
+  const { user } = useAuth();
+  const demoAutofillEnabled = process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT === "true";
+  const pendingKhqrRef = useRef<{
+    signature: string;
+    paymentId: string;
+    orderNumber: string;
+    orderToken?: string;
+    payload: string;
+    expiresAt?: string;
+    amountUsd: number;
+    amountKhr: number;
+  } | null>(null);
 
   const [formData, setFormData] = useState<CheckoutFormState>({
     name: "",
@@ -83,19 +94,24 @@ export default function CheckoutPage() {
     }
   }, [user]);
 
-  // Guard 1: Redirect to login if user is not authenticated
-  useEffect(() => {
-    if (isAuthLoaded && !user) {
-      router.replace("/login?redirect=/checkout");
-    }
-  }, [isAuthLoaded, user, router]);
-
-  // Guard 2: Redirect to cart if empty
+  // Guard: Redirect to cart if empty
   useEffect(() => {
     if (!isSubmitted && isLoaded && items.length === 0) {
       router.replace("/cart");
     }
   }, [isLoaded, items.length, isSubmitted, router]);
+
+  const cartSignature = useMemo(
+    () =>
+      JSON.stringify({
+        items: items.map((i) => ({ id: i.variantId || i.productId, q: i.quantity, s: i.selectedSize })),
+        shipping: formData.shippingMethod,
+        city: formData.cityProvince,
+        street: formData.streetAddress.trim(),
+        phone: formData.phone.trim(),
+      }),
+    [items, formData.shippingMethod, formData.cityProvince, formData.streetAddress, formData.phone]
+  );
 
   // Cambodia shipping rates (aligned with Order Service database)
   const getShippingCost = (method: ShippingMethod) => {
@@ -141,7 +157,6 @@ export default function CheckoutPage() {
   const handleApplyDemoProfile = (demoIndex: number) => {
     const demo = DEMO_USERS[demoIndex];
     if (!demo) return;
-    loginWithDemo(demoIndex);
     setFormData((prev) => ({
       ...prev,
       name: demo.name,
@@ -227,10 +242,29 @@ export default function CheckoutPage() {
       status: "confirmed",
     };
 
+    if (formData.paymentMethod === "khqr" && pendingKhqrRef.current?.signature === cartSignature) {
+      const existing = pendingKhqrRef.current;
+      setKhqrData({
+        isOpen: true,
+        paymentId: existing.paymentId,
+        orderNumber: existing.orderNumber,
+        orderToken: existing.orderToken,
+        payload: existing.payload,
+        expiresAt: existing.expiresAt,
+        amountUsd: existing.amountUsd,
+        amountKhr: existing.amountKhr,
+      });
+      return;
+    }
+
     setIsSubmittingServer(true);
     try {
       const backendRes = await submitOrderCheckout({ customer: newCustomer, items });
       const orderNumber = backendRes.order.order_number;
+      const guestToken = backendRes.order.guest_access_token;
+      if (guestToken && typeof window !== "undefined") {
+        window.sessionStorage.setItem(`order_token:${orderNumber}`, guestToken);
+      }
 
       const syncedOrder: Order = {
         ...newOrder,
@@ -246,15 +280,22 @@ export default function CheckoutPage() {
         if (!backendRes.payment?.id || !backendRes.payment?.khqr_payload) {
           throw new Error("Unable to initialize Bakong KHQR payment. Please try again.");
         }
-        setKhqrData({
-          isOpen: true,
+        const khqrPayloadState = {
           paymentId: backendRes.payment.id,
           orderNumber: orderNumber,
-          orderToken: backendRes.order.guest_access_token,
+          orderToken: guestToken,
           payload: backendRes.payment.khqr_payload,
           expiresAt: backendRes.payment.expires_at,
           amountUsd: parseFloat(String(backendRes.payment.amount_usd)),
           amountKhr: backendRes.payment.amount_khr,
+        };
+        pendingKhqrRef.current = {
+          signature: cartSignature,
+          ...khqrPayloadState,
+        };
+        setKhqrData({
+          isOpen: true,
+          ...khqrPayloadState,
         });
         setIsSubmittingServer(false);
         return;
@@ -263,8 +304,11 @@ export default function CheckoutPage() {
       setIsSubmitted(true);
       removeSelectedItems();
       setIsSubmittingServer(false);
+      const invoiceHref = !user && guestToken
+        ? `/invoice/${orderNumber}?token=${encodeURIComponent(guestToken)}`
+        : `/invoice/${orderNumber}`;
       startTransition(() => {
-        router.push(`/invoice/${orderNumber}`);
+        router.push(invoiceHref);
       });
     } catch (err: unknown) {
       const message =
@@ -279,24 +323,16 @@ export default function CheckoutPage() {
   const handleKhqrSuccess = (orderNumber: string) => {
     setIsSubmitted(true);
     removeSelectedItems();
+    const token = khqrData.orderToken || pendingKhqrRef.current?.orderToken;
+    pendingKhqrRef.current = null;
     setKhqrData((prev) => ({ ...prev, isOpen: false }));
+    const invoiceHref = !user && token
+      ? `/invoice/${orderNumber}?token=${encodeURIComponent(token)}`
+      : `/invoice/${orderNumber}`;
     startTransition(() => {
-      router.push(`/invoice/${orderNumber}`);
+      router.push(invoiceHref);
     });
   };
-
-  if (!isAuthLoaded || !user) {
-    return (
-      <div className="mx-auto flex min-h-[50vh] max-w-7xl items-center justify-center px-4 py-16">
-        <div className="flex flex-col items-center gap-3 text-ink-soft">
-          <div className="h-6 w-6 animate-spin rounded-full border-2 border-ink border-t-transparent" />
-          <p className="text-xs uppercase tracking-wider">
-            {!isAuthLoaded ? "Verifying authentication..." : "Sign in required. Redirecting to login..."}
-          </p>
-        </div>
-      </div>
-    );
-  }
 
   if (!isLoaded || (items.length === 0 && !isSubmitted)) {
     return (
@@ -327,46 +363,51 @@ export default function CheckoutPage() {
         </div>
       </div>
 
-      {/* 1-Click Cambodian Profile Test Drive */}
-      <div className="mb-8 border border-border/80 bg-paper/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs text-ink-soft">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-ink text-[11px] uppercase tracking-wider">Demo Autofill:</span>
-          {user && <span className="text-[11px] text-ink-soft">({user.name})</span>}
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => handleApplyDemoProfile(0)}
-            className="border border-border bg-canvas px-2.5 py-1 text-[11px] text-ink hover:border-ink transition-colors cursor-pointer"
-          >
-            Sophea · Phnom Penh
-          </button>
-          <button
-            type="button"
-            onClick={() => handleApplyDemoProfile(1)}
-            className="border border-border bg-canvas px-2.5 py-1 text-[11px] text-ink hover:border-ink transition-colors cursor-pointer"
-          >
-            Vireak · Siem Reap
-          </button>
-          {!user && (
-            <Link
-              href="/login?redirect=/checkout"
-              className="text-[11px] text-ink-soft hover:text-ink underline ml-1"
-            >
-              Sign In →
-            </Link>
+      {/* Optional Guest Sign-In Banner & Env-Gated Demo Autofill */}
+      {(!user || demoAutofillEnabled) && (
+        <div className="mb-8 border border-border/80 bg-paper/60 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs text-ink-soft">
+          <div className="flex items-center gap-2">
+            {!user ? (
+              <span>
+                Have an account?{" "}
+                <Link
+                  href="/login?redirect=/checkout"
+                  className="font-semibold text-ink hover:text-terracotta-dark underline underline-offset-4"
+                >
+                  Sign in for faster checkout
+                </Link>
+              </span>
+            ) : (
+              <>
+                <span className="font-semibold text-ink text-[11px] uppercase tracking-wider">Demo Autofill:</span>
+                <span className="text-[11px] text-ink-soft">({user.name})</span>
+              </>
+            )}
+          </div>
+          {demoAutofillEnabled && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => handleApplyDemoProfile(0)}
+                className="border border-border bg-canvas px-2.5 py-1 text-[11px] text-ink hover:border-ink transition-colors cursor-pointer"
+              >
+                Sophea · Phnom Penh
+              </button>
+              <button
+                type="button"
+                onClick={() => handleApplyDemoProfile(1)}
+                className="border border-border bg-canvas px-2.5 py-1 text-[11px] text-ink hover:border-ink transition-colors cursor-pointer"
+              >
+                Vireak · Siem Reap
+              </button>
+            </div>
           )}
         </div>
-      </div>
+      )}
 
       <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
         {/* Left Form: Real Cambodia Flow */}
         <div className="lg:col-span-7">
-          {serverError && (
-            <div className="mb-6 border-2 border-ctrl-red bg-ctrl-red/10 p-4 text-xs text-ctrl-red font-semibold">
-              [Backend Checkout Alert]: {serverError}
-            </div>
-          )}
           <form onSubmit={handleSubmit} noValidate className="space-y-8">
             {/* 1. Contact & Courier Communication */}
             <div className="space-y-4">
@@ -793,7 +834,7 @@ export default function CheckoutPage() {
                 disabled={isPending || isSubmittingServer}
                 className="type-label w-full sm:w-auto bg-ink px-8 py-3.5 text-xs uppercase tracking-widest text-paper hover:bg-ink-soft transition-all shadow-sm cursor-pointer font-semibold disabled:opacity-50"
               >
-                {isPending || isSubmittingServer ? "Placing Order..." : `Confirm Order — $${calculatedTotal.toFixed(2)} USD`}
+                {isPending || isSubmittingServer ? "Placing Order..." : `Confirm Order ($${calculatedTotal.toFixed(2)} USD)`}
               </button>
             </div>
           </form>

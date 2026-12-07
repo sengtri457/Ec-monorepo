@@ -7,6 +7,7 @@ import { getApiBase } from "@/lib/apiClient";
 
 const AUTH_USER_KEY = "clothes_auth_user";
 const AUTH_TOKEN_KEY = "clothes_auth_token";
+const AUTH_REFRESH_KEY = "clothes_refresh_token";
 
 export const DEMO_USERS: User[] = [
   {
@@ -84,6 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setToken(null);
       removeStorageItem(AUTH_USER_KEY);
       removeStorageItem(AUTH_TOKEN_KEY);
+      removeStorageItem(AUTH_REFRESH_KEY);
     };
 
     window.addEventListener("clothes:auth-expired", handleAuthExpired);
@@ -117,6 +119,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const data = await res.json();
       const accessToken = data.tokens?.access || data.access || "";
+      const refreshToken = data.tokens?.refresh || data.refresh || "";
       const rawUser = data.user || {};
       const defaultAddr = rawUser.addresses?.[0] || {};
 
@@ -140,6 +143,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setToken(accessToken);
       setStorageItem(AUTH_USER_KEY, targetUser);
       setStorageItem(AUTH_TOKEN_KEY, accessToken);
+      if (refreshToken) {
+        setStorageItem(AUTH_REFRESH_KEY, refreshToken);
+      }
       return { success: true };
     } catch (err: unknown) {
       console.error("Backend auth error:", err);
@@ -182,6 +188,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       const data = await res.json();
       const accessToken = data.tokens?.access || data.access || "";
+      const refreshToken = data.tokens?.refresh || data.refresh || "";
       const rawUser = data.user || {};
       const defaultAddr = rawUser.addresses?.[0] || {};
 
@@ -207,49 +214,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setToken(accessToken);
       setStorageItem(AUTH_USER_KEY, targetUser);
       setStorageItem(AUTH_TOKEN_KEY, accessToken);
+      if (refreshToken) {
+        setStorageItem(AUTH_REFRESH_KEY, refreshToken);
+      }
       return { success: true };
     } catch (err: unknown) {
-      // If code or id_token was supplied, this is a real OAuth flow: do NOT swallow error with static fallback!
-      if (googlePayload?.code || googlePayload?.id_token) {
-        console.error("Google OAuth authentication failed:", err);
-        throw err;
-      }
-
-      // Offline demo fallback when no code or credentials were provided
-      console.warn("Backend Google auth unavailable, falling back to local Google user:", err);
-      const fallbackUser: User = {
-        id: `google-user-${Date.now()}`,
-        name: payload.name || "Alex Morgan",
-        email: payload.email || "alex.morgan@gmail.com",
-        phone: "012334455",
-        telegram: "@alex_pp",
-        address: {
-          cityProvince: "Phnom Penh",
-          khanDistrict: "Chamkarmon",
-          sangkatCommune: "Boeung Keng Kang 1 (BKK1)",
-          streetAddress: "Preah Norodom Blvd, Building #18",
-          landmark: "Near Independence Monument",
-          country: "Cambodia",
-        },
-      };
-      const mockToken = `mock-google-jwt-${Date.now()}`;
-      setUser(fallbackUser);
-      setToken(mockToken);
-      setStorageItem(AUTH_USER_KEY, fallbackUser);
-      setStorageItem(AUTH_TOKEN_KEY, mockToken);
-      return { success: true, message: "Logged in via Google" };
+      console.error("Google OAuth authentication failed:", err);
+      throw err;
     }
   }, []);
 
   const loginWithDemo = async (demoIndex = 0) => {
     const target = DEMO_USERS[demoIndex] || DEMO_USERS[0];
-    try {
-      await login(target.email, "Password123!", false, target.name);
-    } catch (err) {
-      console.warn("Backend auth error for demo user, falling back to offline state:", err);
-      setUser(target);
-      setStorageItem(AUTH_USER_KEY, target);
-    }
+    await login(target.email, "Password123!", false, target.name);
   };
 
   const logout = () => {
@@ -257,6 +234,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
     removeStorageItem(AUTH_USER_KEY);
     removeStorageItem(AUTH_TOKEN_KEY);
+    removeStorageItem(AUTH_REFRESH_KEY);
   };
 
   const updateUser = (updatedFields: Partial<User>) => {

@@ -153,7 +153,7 @@ export default function PersonalInfoTab({ user, onUpdateUser }: PersonalInfoTabP
               />
             ) : (
               <p className="text-xs font-medium text-ink bg-surface/50 border border-border/60 px-3 py-2">
-                {firstName || "—"}
+                {firstName || "-"}
               </p>
             )}
           </div>
@@ -174,7 +174,7 @@ export default function PersonalInfoTab({ user, onUpdateUser }: PersonalInfoTabP
               />
             ) : (
               <p className="text-xs font-medium text-ink bg-surface/50 border border-border/60 px-3 py-2">
-                {lastName || "—"}
+                {lastName || "-"}
               </p>
             )}
           </div>

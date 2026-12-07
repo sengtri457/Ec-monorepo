@@ -421,8 +421,9 @@ class TestPaymentService:
         assert r2.status_code == status.HTTP_200_OK
         assert mock_bakong_check.call_count == 1
 
+    @patch('apps.payments.views.OrderServiceClient.extend_order_reservation', return_value=(True, "OK"))
     @patch('apps.payments.views.OrderServiceClient.get_order_summary')
-    def test_khqr_expiry_and_refresh_rotates_payload_and_extends_expiry(self, mock_summary, api_client):
+    def test_khqr_expiry_and_refresh_rotates_payload_and_extends_expiry(self, mock_summary, mock_extend, api_client):
         order_uuid = str(uuid.uuid4())
         mock_summary.return_value = {
             "id": order_uuid,
@@ -537,4 +538,163 @@ class TestPaymentService:
         with patch("apps.payments.providers.requests.post", return_value=err_resp):
             with pytest.raises(BakongProviderError):
                 BakongOpenAPIProvider.check_transaction_by_md5("md5-1")
+
+    @patch('apps.payments.client.OrderServiceClient.get_order_summary')
+    def test_payment_rejects_refresh_token_as_bearer(self, mock_summary, api_client):
+        import jwt
+        from django.conf import settings
+
+        order_uuid = uuid.uuid4()
+        mock_summary.return_value = {
+            "id": str(order_uuid),
+            "order_number": "CLO-20261205-REFJWT",
+            "user_id": 77,
+            "guest_access_token": "tok-refjwt",
+            "total_usd": "15.00",
+            "total_khr": 61500,
+            "payment_status": "UNPAID",
+            "status": "PENDING",
+        }
+        payment = Payment.objects.create(
+            order_id=order_uuid,
+            order_number="CLO-20261205-REFJWT",
+            payment_method="KHQR",
+            amount_usd=Decimal("15.00"),
+            status="PENDING",
+        )
+        secret = getattr(settings, "JWT_SECRET_KEY", settings.SECRET_KEY)
+        refresh_token = jwt.encode(
+            {"user_id": 77, "is_staff": True, "token_type": "refresh"},
+            secret,
+            algorithm="HS256",
+        )
+        api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh_token}")
+        resp = api_client.get(f"/api/v1/payments/{payment.id}/status/")
+        assert resp.status_code == status.HTTP_403_FORBIDDEN
+
+    def test_khqr_refresh_fails_closed_when_order_reservation_unavailable(self, monkeypatch, api_client):
+        from apps.payments.client import OrderServiceClient
+
+        payment = Payment.objects.create(
+            order_id=uuid.uuid4(),
+            order_number="CLO-REF-409",
+            payment_method="KHQR",
+            amount_usd=Decimal("40.00"),
+            amount_khr=164000,
+            status="EXPIRED",
+        )
+        monkeypatch.setattr(
+            OrderServiceClient,
+            "get_order_summary",
+            classmethod(lambda cls, oid: {"id": oid, "status": "PENDING", "payment_status": "UNPAID", "guest_access_token": "tok-1"}),
+        )
+        monkeypatch.setattr(
+            OrderServiceClient,
+            "extend_order_reservation",
+            classmethod(lambda cls, oid, ttl_minutes=15: (False, "STOCK_UNAVAILABLE")),
+            raising=False,
+        )
+        resp = api_client.post(f"/api/v1/payments/{payment.id}/refresh/", HTTP_X_ORDER_TOKEN="tok-1")
+        assert resp.status_code == status.HTTP_409_CONFLICT
+
+    @patch('apps.payments.providers.BakongOpenAPIProvider.is_configured', return_value=False)
+    @patch('apps.payments.client.OrderServiceClient.get_order_summary')
+    def test_demo_verify_rejects_expired_khqr_payment(self, mock_summary, mock_configured, api_client):
+        order_uuid = uuid.uuid4()
+        mock_summary.return_value = {
+            "id": str(order_uuid),
+            "order_number": "CLO-EXP-DEMO",
+            "user_id": None,
+            "guest_access_token": "tok-exp",
+            "payment_status": "UNPAID",
+            "status": "PENDING",
+        }
+        payment = Payment.objects.create(
+            order_id=order_uuid,
+            order_number="CLO-EXP-DEMO",
+            payment_method="KHQR",
+            amount_usd=Decimal("25.00"),
+            status="PENDING",
+            expires_at=timezone.now() - datetime.timedelta(minutes=5),
+        )
+        with override_settings(DEBUG=True):
+            resp = api_client.post(f"/api/v1/payments/{payment.id}/verify/", HTTP_X_ORDER_TOKEN="tok-exp")
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp.json()["error"]["code"] == "PAYMENT_EXPIRED"
+
+    def test_bakong_provider_raises_on_401_unauthorized(self, monkeypatch):
+        from apps.payments.providers import BakongOpenAPIProvider, BakongProviderError
+
+        class FakeResp:
+            status_code = 401
+            def json(self):
+                return {"responseCode": 1, "responseMessage": "Unauthorized"}
+
+        monkeypatch.setenv("BAKONG_API_TOKEN", "expired-token")
+        monkeypatch.setattr("apps.payments.providers.requests.post", lambda *a, **kw: FakeResp())
+        with pytest.raises(BakongProviderError):
+            BakongOpenAPIProvider.check_transaction_by_md5("abc123")
+
+    def test_internal_refund_transitions_completed_payment_to_refunded_idempotently(self, api_client):
+        order_uuid = uuid.uuid4()
+        payment = Payment.objects.create(
+            order_id=order_uuid,
+            order_number="CLO-REFUND-1",
+            payment_method="KHQR",
+            amount_usd=Decimal("55.00"),
+            amount_khr=225500,
+            status="COMPLETED",
+            paid_at=timezone.now(),
+        )
+        headers = {"HTTP_X_INTERNAL_SERVICE_KEY": "ec-internal-shared-secret-key-2026"}
+        res1 = api_client.post(
+            f"/internal/payments/order/{order_uuid}/refund/",
+            {"reason": "RMA-001"},
+            format="json",
+            **headers,
+        )
+        assert res1.status_code == status.HTTP_200_OK
+        payment.refresh_from_db()
+        assert payment.status == "REFUNDED"
+        assert payment.refunded_amount_usd == Decimal("55.00")
+        assert payment.refund_reference == "RMA-001"
+        assert payment.refunded_at is not None
+        assert payment.transactions.filter(action="REFUND_COMPLETED").exists()
+
+        # Idempotent retry returns 200 without duplicating transaction
+        res2 = api_client.post(
+            f"/internal/payments/order/{order_uuid}/refund/",
+            {"reason": "RMA-001"},
+            format="json",
+            **headers,
+        )
+        assert res2.status_code == status.HTTP_200_OK
+        assert payment.transactions.filter(action="REFUND_COMPLETED").count() == 1
+
+    def test_internal_refund_rejects_pending_or_unpaid_payment(self, api_client):
+        order_uuid = uuid.uuid4()
+        Payment.objects.create(
+            order_id=order_uuid,
+            order_number="CLO-PENDING-REF",
+            payment_method="KHQR",
+            amount_usd=Decimal("30.00"),
+            status="PENDING",
+        )
+        resp = api_client.post(
+            f"/internal/payments/order/{order_uuid}/refund/",
+            {"reason": "Cancel"},
+            format="json",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp.json()["error"]["code"] == "PAYMENT_NOT_REFUNDABLE"
+
+    def test_internal_refund_requires_internal_service_key(self, api_client):
+        order_uuid = uuid.uuid4()
+        resp = api_client.post(
+            f"/internal/payments/order/{order_uuid}/refund/",
+            {"reason": "Unauthorized"},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_403_FORBIDDEN
 

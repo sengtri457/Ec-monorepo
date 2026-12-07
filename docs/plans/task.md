@@ -92,26 +92,26 @@
 | Task 90 | KHQR Payment: `payment-service` Bakong NBC OpenAPI Provider, Expiry & QR Refresh | Complete |
 | Task 91 | KHQR Payment: `apps/web` Hardened KHQR Checkout Flow, Server Refresh & Env-Gated Simulator | Complete |
 | Task 92 | Cross-Stack Verification: `.env.example` Sync, Migrations, Full Tests & Live Smoke Checks | Complete |
-| Task 93 | Wave 1: Enforce JWT `token_type` Across Services, Align `py-common` & Speed Up `user-service` Tests | Pending |
-| Task 94 | Wave 1: Fix KHQR Refresh vs Stock Reservation Saga & Bakong Auth Error Handling | Pending |
-| Task 95 | Wave 1: Sync `Order` <-> `DeliveryShipment`, Persist `payment_method`/Thumbnails, Tokenized Rider Detail & Real Sales Series | Pending |
-| Task 96 | Wave 1: Define `forest` Token, Unlock Guest Checkout, Prevent Duplicate KHQR Orders & Harden `KhqrModal` | Pending |
-| Task 97 | Wave 1: Fix `apps/web` Order History, Invoice Status, JWT Refresh & Antislop Hard Gate Cleanup | Pending |
-| Task 98 | Wave 1: Fix `apps/admin` Payment Filters, Inventory Pagination/Search, Real Sales Chart & Header Search | Pending |
-| Task 99 | Wave 1: Fix Rider Portal Crash & Add Token-Authorized Delivery Completion + POD OTP | Pending |
-| Task 100 | Wave 2: `user-service` Real Change Password & Forgot/Reset Password Token Flow | Pending |
-| Task 101 | Wave 2: `payment-service` Internal Refund API & `order-service` Refund Client | Pending |
-| Task 102 | Wave 2: `order-service` Customer Self-Cancel & Returns/RMA Workflow | Pending |
-| Task 103 | Wave 2: `order-service` Persistent `Courier` Dispatch APIs & Transactional `OrderOutboxEvent` Worker | Pending |
-| Task 104 | Wave 2: `apps/web` Real Account Security, Self-Cancel/RMA Modals & Backend Cart API Sync | Pending |
-| Task 105 | Wave 2: `apps/admin` Persistent Courier Dispatch Cutover & Returns/RMA Queue | Pending |
-| Task 106 | Wave 3: Sync Kubernetes Gateway CORS, ConfigMaps, Externalized Secrets & Outbox CronJob | Pending |
-| Task 107 | Wave 3: Harden Kubernetes Health Probes, `RollingUpdate`, `securityContext`, `NetworkPolicy`, `HPA` & Postgres DB Isolation | Pending |
-| Task 108 | Wave 3: Align Docker Compose Runtime, Dynamic Nginx DNS & Background Reaper/Outbox Workers | Pending |
-| Task 109 | Wave 3: Fix `seed_users`, Consolidate Product Seed & Add One-Command `bootstrap-demo` Scripts | Pending |
-| Task 110 | Wave 4: Add `X-Request-ID` Correlation, Structured JSON Logs & Postgres Backup/Restore Runbook | Pending |
-| Task 111 | Wave 4: Upgrade GitHub Actions DevSecOps CI (Postgres Job, `py-common`, Kustomize/Compose & Trivy) | Pending |
-| Task 112 | Wave 4: Repo Hygiene, README/LICENSE Alignment, Antislop Delivery Gate & `development` -> `main` Release | Pending |
+| Task 93 | Wave 1: Enforce JWT `token_type` Across Services, Align `py-common` & Speed Up `user-service` Tests | Complete |
+| Task 94 | Wave 1: Fix KHQR Refresh vs Stock Reservation Saga & Bakong Auth Error Handling | Complete |
+| Task 95 | Wave 1: Sync `Order` <-> `DeliveryShipment`, Persist `payment_method`/Thumbnails, Tokenized Rider Detail & Real Sales Series | Complete |
+| Task 96 | Wave 1: Define `forest` Token, Unlock Guest Checkout, Prevent Duplicate KHQR Orders & Harden `KhqrModal` | Complete |
+| Task 97 | Wave 1: Fix `apps/web` Order History, Invoice Status, JWT Refresh & Antislop Hard Gate Cleanup | Complete |
+| Task 98 | Wave 1: Fix `apps/admin` Payment Filters, Inventory Pagination/Search, Real Sales Chart & Header Search | Complete |
+| Task 99 | Wave 1: Fix Rider Portal Crash & Add Token-Authorized Delivery Completion + POD OTP | Complete |
+| Task 100 | Wave 2: `user-service` Real Change Password & Forgot/Reset Password Token Flow | Complete |
+| Task 101 | Wave 2: `payment-service` Internal Refund API & `order-service` Refund Client | Complete |
+| Task 102 | Wave 2: `order-service` Customer Self-Cancel & Returns/RMA Workflow | Complete |
+| Task 103 | Wave 2: `order-service` Persistent `Courier` Dispatch APIs & Transactional `OrderOutboxEvent` Worker | Complete |
+| Task 104 | Wave 2: `apps/web` Real Account Security, Self-Cancel/RMA Modals & Backend Cart API Sync | Complete |
+| Task 105 | Wave 2: `apps/admin` Persistent Courier Dispatch Cutover & Returns/RMA Queue | Complete |
+| Task 106 | Wave 3: Sync Kubernetes Gateway CORS, ConfigMaps, Externalized Secrets & Outbox CronJob | Complete |
+| Task 107 | Wave 3: Harden Kubernetes Health Probes, `RollingUpdate`, `securityContext`, `NetworkPolicy`, `HPA` & Postgres DB Isolation | Complete |
+| Task 108 | Wave 3: Align Docker Compose Runtime, Dynamic Nginx DNS & Background Reaper/Outbox Workers | Complete |
+| Task 109 | Wave 3: Fix `seed_users`, Consolidate Product Seed & Add One-Command `bootstrap-demo` Scripts | Complete |
+| Task 110 | Wave 4: Add `X-Request-ID` Correlation, Structured JSON Logs & Postgres Backup/Restore Runbook | Complete |
+| Task 111 | Wave 4: Upgrade GitHub Actions DevSecOps CI (Postgres Job, `py-common`, Kustomize/Compose & Trivy) | Complete |
+| Task 112 | Wave 4: Repo Hygiene, README/LICENSE Alignment, Antislop Delivery Gate & `development` -> `main` Release | Complete |
 | Task 113 | SEO & OG: Fix Product API Pagination (`data.next`), Expose `updated_at` & `images[]`, and Enable ISR | Complete |
 | Task 114 | SEO & OG: Unify All Internal Product Links to `/products/<slug>` and Add `308` Permanent Redirect | Complete |
 | Task 115 | SEO & OG: Add Runtime `SITE_URL`, Fix Root `canonical`/`og:url` Leak, Manifest/Viewport/Verification & `noindex` `/wishlist` | Complete |

@@ -13,6 +13,7 @@ import {
   ChevronLeft,
   X,
   Truck,
+  RotateCcw,
   ShieldCheck,
   ExternalLink,
 } from "lucide-react";
@@ -60,6 +61,7 @@ const navGroups: NavGroup[] = [
     title: "Fulfillment",
     items: [
       { label: "Customer Orders", href: "/orders", icon: ShoppingBag },
+      { label: "Returns & RMA", href: "/returns", icon: RotateCcw },
     ],
   },
 ];

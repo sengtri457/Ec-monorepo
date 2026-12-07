@@ -70,6 +70,23 @@ class ProductServiceClient:
         except requests.RequestException:
             return False
 
+    @classmethod
+    def extend_stock(cls, reservation_id: str, ttl_minutes: int = 15, timeout: int = 5) -> tuple[bool, int]:
+        """
+        Extends TTL of a pending stock reservation.
+        """
+        url = f"{PRODUCT_SERVICE_URL.rstrip('/')}/internal/inventory/reservations/{reservation_id}/extend/"
+        try:
+            response = requests.post(
+                url,
+                json={"ttl_minutes": ttl_minutes},
+                headers=get_internal_headers(),
+                timeout=timeout,
+            )
+            return response.status_code == 200, response.status_code
+        except requests.RequestException:
+            return False, 503
+
 class NotificationServiceClient:
     @classmethod
     def send_order_confirmation(cls, order, recipient=None, channel='EMAIL', timeout: int = 5) -> bool:
@@ -108,10 +125,10 @@ class NotificationServiceClient:
         headlines = {
             'NEW_ORDER_COD': 'New COD Order',
             'NEW_ORDER_PLACED': 'New Order Placed',
-            'ORDER_PAID': 'Order Paid (KHQR)',
+            'ORDER_PAID': f'Order Paid ({payment_method})',
         }
         headline = headlines.get(event_type, 'New Order')
-        subject = f"{headline} — {order.order_number}"
+        subject = f"{headline}: {order.order_number}"
         summary = (
             f"Order: {order.order_number}\n"
             f"Customer: {order.customer_name} ({order.customer_phone})\n"
@@ -152,3 +169,23 @@ class NotificationServiceClient:
             except requests.RequestException as exc:
                 logger.warning("Failed to dispatch %s alert for %s: %s", channel, order.order_number, exc)
         return dispatched_any
+
+
+class PaymentServiceClient:
+    @classmethod
+    def refund_order(cls, order_id: str, reason: str = '', timeout: int = 5) -> bool:
+        """
+        Triggers an idempotent refund on payment-service for a paid order.
+        """
+        url = f"{PAYMENT_SERVICE_URL.rstrip('/')}/internal/payments/order/{order_id}/refund/"
+        try:
+            response = requests.post(
+                url,
+                json={"reason": reason},
+                headers=get_internal_headers(),
+                timeout=timeout,
+            )
+            return response.status_code == 200
+        except requests.RequestException as exc:
+            logger.warning("Failed to refund payment for order %s: %s", order_id, exc)
+            return False

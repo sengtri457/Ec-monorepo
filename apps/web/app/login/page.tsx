@@ -148,7 +148,7 @@ function LoginForm() {
               href={redirectUrl}
               className="type-label inline-flex items-center justify-center bg-ink py-3 text-xs uppercase tracking-widest text-paper hover:bg-ink-soft transition-colors"
             >
-              Continue to {redirectUrl.includes("checkout") ? "Checkout" : "Catalog"}
+              Continue to {redirectUrl.includes("checkout") ? "Checkout" : redirectUrl.includes("profile") ? "Account" : "Catalog"}
             </Link>
             <button
               onClick={logout}
@@ -260,6 +260,13 @@ function LoginForm() {
               placeholder="••••••••"
               className="w-full border border-border bg-canvas px-3.5 py-2.5 text-xs text-ink placeholder:text-ink-soft/50 focus:border-ink focus:outline-none"
             />
+            {!isSignUp && (
+              <div className="mt-1.5 text-right">
+                <Link href="/forgot-password" className="text-[11px] text-ink-soft underline hover:text-ink">
+                  Forgot password?
+                </Link>
+              </div>
+            )}
           </div>
 
           <button

@@ -108,7 +108,7 @@ export default function KhqrModal({
     const merchantName =
       process.env.NEXT_PUBLIC_BAKONG_MERCHANT_NAME ||
       process.env.BAKONG_MERCHANT_NAME ||
-      "DevClothes";
+      "Clothes Apparel Co";
 
     return buildBakongKhqr({
       accountId: accountId || "clothes@abaa",
@@ -119,6 +119,30 @@ export default function KhqrModal({
       billNumber: orderNumber,
     }).qr;
   }, [currentPayload, amountUsd, orderNumber]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setSecondsRemaining(computeSecondsRemaining(expiresAt, 900));
+      setVerifyError(null);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, expiresAt]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isOpen, onClose]);
 
   useEffect(() => {
     if (!isOpen || isPaid || secondsRemaining <= 0) return;
@@ -212,7 +236,7 @@ export default function KhqrModal({
             <div className="py-1">
               <BakongKhqrCard
                 payload={activePayload}
-                merchantName={process.env.NEXT_PUBLIC_BAKONG_MERCHANT_NAME || "DevClothes"}
+                merchantName={process.env.NEXT_PUBLIC_BAKONG_MERCHANT_NAME || "Clothes Apparel Co"}
                 amount={amountUsd}
                 amountKhr={amountKhr}
                 currency="USD"

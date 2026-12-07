@@ -181,7 +181,7 @@ export default async function ProductPage({
               </span>
               <span className="text-forest font-semibold text-[11px] flex items-center gap-1.5">
                 <span className="h-1.5 w-1.5 rounded-full bg-forest" />
-                <span>Authentic NBC Bakong Partner</span>
+                <span>Bakong KHQR &amp; COD Supported</span>
               </span>
             </div>
 
@@ -195,7 +195,7 @@ export default async function ProductPage({
                 ${product.price.toFixed(2)} USD
               </span>
               <span className="text-xs text-ink-soft">
-                Taxes calculated at checkout
+                VAT included in listed price
               </span>
             </div>
 

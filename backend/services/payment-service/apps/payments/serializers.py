@@ -30,6 +30,9 @@ class PaymentDetailSerializer(serializers.ModelSerializer):
             'expires_at',
             'is_expired',
             'paid_at',
+            'refunded_amount_usd',
+            'refund_reference',
+            'refunded_at',
             'created_at',
         ]
 

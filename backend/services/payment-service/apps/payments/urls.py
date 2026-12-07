@@ -7,6 +7,7 @@ from apps.payments.views import (
     PaymentOrderByUUIDView,
     PaymentVerifyView,
     PaymentCallbackView,
+    InternalOrderPaymentRefundView,
     KHQRGenerateView,
     HealthCheckView,
 )
@@ -21,6 +22,7 @@ urlpatterns = [
     path('api/v1/payments/order/<uuid:order_id>/', PaymentOrderByUUIDView.as_view(), name='payment-order'),
     path('api/v1/payments/khqr/generate/', KHQRGenerateView.as_view(), name='khqr-generate'),
 
-    # Internal webhook / callback
+    # Internal webhook / callback & refund
     path('internal/payments/callback/', PaymentCallbackView.as_view(), name='internal-payment-callback'),
+    path('internal/payments/order/<uuid:order_id>/refund/', InternalOrderPaymentRefundView.as_view(), name='internal-order-payment-refund'),
 ]

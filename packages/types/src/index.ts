@@ -120,6 +120,8 @@ export type Customer = {
 
 export type Order = {
   id: string;
+  backendId?: string;
+  guestAccessToken?: string;
   createdAt: string;
   customer: Customer;
   items: CartItem[];
@@ -129,8 +131,8 @@ export type Order = {
   total: number;
   totalKhr?: number;
   trackingNumber?: string;
-  status?: "confirmed" | "processing" | "out_for_delivery" | "delivered" | "pending";
-  paymentStatus?: "PAID" | "UNPAID" | "PENDING" | "FAILED" | string;
+  status?: "confirmed" | "processing" | "shipped" | "out_for_delivery" | "delivered" | "pending" | "cancelled";
+  paymentStatus?: "PAID" | "UNPAID" | "REFUNDED" | "PENDING" | "FAILED" | string;
 };
 
 export type UserAddress = {
@@ -199,6 +201,9 @@ export type DeliveryShipment = {
   estimatedDeliveryAt?: string;
   dispatchedAt?: string;
   deliveredAt?: string;
+  deliveryOtp?: string;
+  proofPhotoUrl?: string;
+  failureReason?: string;
   timeline: DeliveryTimelineEvent[];
   createdAt: string;
   updatedAt: string;
@@ -315,6 +320,12 @@ export type AdminOrderDetail = Order & {
   updated_at?: string;
 };
 
+export type SalesSeriesPoint = {
+  date: string;
+  revenue: number;
+  orders: number;
+};
+
 export type AdminDashboardStats = {
   totalRevenue?: number;
   total_revenue?: number;
@@ -326,6 +337,44 @@ export type AdminDashboardStats = {
   dispatched_count?: number;
   recentOrders?: AdminOrderSummary[];
   recent_orders?: AdminOrderSummary[];
+  salesSeries?: Partial<Record<"7d" | "30d" | "90d", SalesSeriesPoint[]>>;
+  sales_series?: Partial<Record<"7d" | "30d" | "90d", SalesSeriesPoint[]>>;
+};
+
+export type AdminCourier = {
+  id: string;
+  courier_code: string;
+  name: string;
+  phone: string;
+  vehicle_type: "SCOOTER" | "VAN";
+  plate_number?: string;
+  current_lat: string | number;
+  current_lng: string | number;
+  battery_percent: number;
+  is_active: boolean;
+  active_shipment_count?: number;
+  active_order_number?: string | null;
+  active_tracking_number?: string | null;
+  active_destination?: string | null;
+  active_customer_name?: string | null;
+  active_dest_lat?: number | null;
+  active_dest_lng?: number | null;
+};
+
+export type AdminReturnRequest = {
+  id: string;
+  order: string;
+  order_number: string;
+  customer_name: string;
+  customer_email: string;
+  reason: string;
+  status: "REQUESTED" | "APPROVED" | "RECEIVED" | "REFUNDED" | "REJECTED";
+  refund_amount_usd: string | number;
+  admin_notes?: string;
+  restocked_at?: string | null;
+  refunded_at?: string | null;
+  created_at: string;
+  updated_at: string;
 };
 
 export type ProductUpsertInput = {

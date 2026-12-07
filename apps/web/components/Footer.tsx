@@ -124,7 +124,7 @@ export default function Footer() {
               </li>
               <li>
                 <Link
-                  href="/login"
+                  href="/profile"
                   className="text-paper/80 hover:text-paper hover:translate-x-0.5 inline-flex transition-all"
                 >
                   Customer Account &amp; Order Status

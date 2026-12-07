@@ -9,8 +9,9 @@ export default function AdminLoginPage() {
   const router = useRouter();
   const { login, isAuthenticated, user, isLoading } = useAdminAuth();
 
-  const [email, setEmail] = useState("admin@clothes.ec");
-  const [password, setPassword] = useState("AdminPassword123!");
+  const isNonProd = process.env.NODE_ENV !== "production";
+  const [email, setEmail] = useState(isNonProd ? "admin@clothes.ec" : "");
+  const [password, setPassword] = useState(isNonProd ? "AdminPassword123!" : "");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -119,7 +120,7 @@ export default function AdminLoginPage() {
 
         <div className="mt-8 border-t border-white/5 pt-4 text-center">
           <p className="text-[11px] text-neutral-500">
-            Clothes EC Monorepo • Design Tokens Normalized
+            Clothes EC Store Operations Portal
           </p>
         </div>
       </div>

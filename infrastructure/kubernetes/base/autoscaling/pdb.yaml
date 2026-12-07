@@ -1,0 +1,51 @@
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: product-service-pdb
+  namespace: ecommerce-microservices
+  labels:
+    app.kubernetes.io/part-of: ecommerce-system
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: product-service
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: order-service-pdb
+  namespace: ecommerce-microservices
+  labels:
+    app.kubernetes.io/part-of: ecommerce-system
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: order-service
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: web-pdb
+  namespace: ecommerce-microservices
+  labels:
+    app.kubernetes.io/part-of: ecommerce-system
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: web
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: gateway-pdb
+  namespace: ecommerce-microservices
+  labels:
+    app.kubernetes.io/part-of: ecommerce-system
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: gateway

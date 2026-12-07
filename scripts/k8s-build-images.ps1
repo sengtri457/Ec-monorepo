@@ -21,6 +21,8 @@ Write-Host "==========================================================" -Foregro
 $root = Resolve-Path "$PSScriptRoot\.."
 $k8sApiUrl = if ($env:NEXT_PUBLIC_API_URL) { $env:NEXT_PUBLIC_API_URL } else { "http://localhost:30080/api/v1" }
 $k8sStoreUrl = if ($env:NEXT_PUBLIC_STORE_URL) { $env:NEXT_PUBLIC_STORE_URL } else { "http://localhost:30000" }
+$k8sSiteUrl = if ($env:NEXT_PUBLIC_SITE_URL) { $env:NEXT_PUBLIC_SITE_URL } else { $k8sStoreUrl }
+$allowDemoPayment = if ($env:NEXT_PUBLIC_ALLOW_DEMO_PAYMENT) { $env:NEXT_PUBLIC_ALLOW_DEMO_PAYMENT } else { "true" }
 $bakongId = if ($env:BAKONG_ACCOUNT_ID) { $env:BAKONG_ACCOUNT_ID } else { "clothes@abaa" }
 $bakongMerchant = if ($env:BAKONG_MERCHANT_NAME) { $env:BAKONG_MERCHANT_NAME } else { "Clothes Apparel Co" }
 $googleClientId = if ($env:NEXT_PUBLIC_GOOGLE_CLIENT_ID) { $env:NEXT_PUBLIC_GOOGLE_CLIENT_ID } elseif ($env:GOOGLE_CLIENT_ID) { $env:GOOGLE_CLIENT_ID } else { "" }
@@ -38,6 +40,8 @@ $images = @(
         BuildArgs = @(
             "--build-arg", "NEXT_PUBLIC_API_URL=$k8sApiUrl",
             "--build-arg", "NEXT_PUBLIC_STORE_URL=$k8sStoreUrl",
+            "--build-arg", "NEXT_PUBLIC_SITE_URL=$k8sSiteUrl",
+            "--build-arg", "NEXT_PUBLIC_ALLOW_DEMO_PAYMENT=$allowDemoPayment",
             "--build-arg", "NEXT_PUBLIC_GOOGLE_CLIENT_ID=$googleClientId",
             "--build-arg", "BAKONG_ACCOUNT_ID=$bakongId",
             "--build-arg", "BAKONG_MERCHANT_NAME=$bakongMerchant"

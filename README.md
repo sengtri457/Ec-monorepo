@@ -4,7 +4,7 @@
 
 [![Next.js](https://img.shields.io/badge/Next.js-16.4.2-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![React](https://img.shields.io/badge/React-19.3.0-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
-[![Django](https://img.shields.io/badge/Django-5.1-092E20?style=for-the-badge&logo=django&logoColor=white)](https://www.djangoproject.com/)
+[![Django](https://img.shields.io/badge/Django-6.1-092E20?style=for-the-badge&logo=django&logoColor=white)](https://www.djangoproject.com/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Docker](https://img.shields.io/badge/Docker-Enabled-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
@@ -32,7 +32,7 @@
 - 🌟 **Consumer Storefront (`apps/web`)**: Next.js 16 App Router application with hybrid rendering (SSG, SSR, CSR), kinetic garment showcase rack, real-time cart, localized Cambodia checkout, and client-side invoice generation.
 - 🚚 **Admin & Fleet Dispatch Portal (`apps/admin`)**: Operations management dashboard with real-time MapLibre vector dispatch tracking, order lifecycle transitions, courier token GPS links, and inventory administration.
 - 🛡️ **Hardened API Gateway (`backend/api-gateway`)**: Nginx reverse proxy routing `/api/v1/*` traffic to downstream services while strictly blocking internal administrative routes (`/internal/*`).
-- ⚡ **Domain-Driven Microservices (`backend/services/`)**: Decoupled Django 5 microservices for Users, Products & Reservations, Orders & Fulfillment, Bakong KHQR Payments, and Event Notifications.
+- **Domain-Driven Microservices (`backend/services/`)**: Decoupled Django 6.1 microservices for Users, Products & Reservations, Orders & Fulfillment, Bakong KHQR Payments, and Event Notifications.
 - 🗺️ **Shared Vector Basemap (`packages/map-basemap`)**: Pure MapLibre GL vector tile layer package optimized for Cambodia road networks, courier dispatch, and live location delivery tracking without external proprietary API keys.
 - 🔒 **DevSecOps & Fail-Closed Guardrails**: Automated secret scanning (Gitleaks), container vulnerability auditing (`pip-audit`), timing-safe HMAC authorization, row-level locking for inventory reservations, and zero unhandled migration drift.
 
@@ -48,8 +48,8 @@
                                             │ HTTP / JSON
                                             ▼
                                 ┌────────────────────────┐
-                                │   Nginx API Gateway    │  (Port 8000)
-                                │  (Reverse Proxy / SSL) │
+                                │   Nginx API Gateway    │  (Compose :80 / K8s :30080)
+                                │  (Reverse Proxy / TLS) │
                                 └─────┬──────┬─────┬─────┘
                                       │      │     │
          ┌────────────────────────────┼──────┼─────┴────────────────────────────┐
@@ -85,7 +85,7 @@
 ├── backend/
 │   ├── api-gateway/                   # Nginx reverse proxy configuration & route mappings
 │   ├── ecommerce-django-backend/      # Reference legacy monolith (for audit & migration tests)
-│   └── services/                      # Distributed Django 5 microservices
+│   └── services/                      # Distributed Django 6.1 microservices
 │       ├── notification-service/      # Telegram & Email dispatch service (Port 8005)
 │       ├── order-service/             # Order orchestration, cart & delivery tracking (Port 8003)
 │       ├── payment-service/           # Bakong KHQR EMVCo generation & verification (Port 8004)
@@ -134,7 +134,13 @@ docker compose -f infrastructure/docker/docker-compose.yml ps
 Access points:
 - **Web Storefront:** [http://localhost:3000](http://localhost:3000)
 - **Admin Dispatch Portal:** [http://localhost:3001](http://localhost:3001)
-- **API Gateway Entrypoint:** [http://localhost:8000/api/v1/](http://localhost:8000/api/v1/)
+- **API Gateway Entrypoint:** [http://localhost:80/api/v1/](http://localhost:80/api/v1/)
+
+One-command demo seed & smoke check:
+
+```bash
+./scripts/bootstrap-demo.sh --target compose   # or .\scripts\bootstrap-demo.ps1 -Target compose on Windows
+```
 
 ### Option 2: Local Development with Turborepo
 
@@ -161,11 +167,19 @@ Deploy the system to a local Minikube cluster using our hardened Kustomize overl
 ./scripts/k8s-build-images.sh  # or .\scripts\k8s-build-images.ps1 on Windows
 
 # 2. Deploy base resources and local overlay
-kubectl apply -k infrastructure/kubernetes/overlays/local
+./scripts/k8s-deploy.sh  # or .\scripts\k8s-deploy.ps1 on Windows
 
 # 3. Monitor rollout status
-kubectl get pods -n ec-store -w
+kubectl get pods -n ecommerce-microservices -w
+
+# 4. Seed demo data & verify catalog
+./scripts/bootstrap-demo.sh --target k8s  # or .\scripts\bootstrap-demo.ps1 -Target k8s on Windows
 ```
+
+Kubernetes access points:
+- **Web Storefront:** [http://localhost:30000](http://localhost:30000)
+- **Admin Dispatch Portal:** [http://localhost:30001](http://localhost:30001)
+- **API Gateway Entrypoint:** [http://localhost:30080/api/v1/](http://localhost:30080/api/v1/)
 
 ---
 
@@ -199,12 +213,21 @@ pnpm typecheck
 # Run frontend ESLint checks
 pnpm lint
 
-# Run all backend microservice pytest suites (88/88 tests)
+# Run all Python & backend microservice pytest suites (py-common + all 5 services)
 python scripts/run_all_tests.py
 
 # Check for database migration drift
 TESTING=True python -B backend/services/user-service/manage.py makemigrations --check --dry-run
+
+# Backup & restore PostgreSQL databases
+./scripts/backup-postgres.sh --target compose   # outputs backups/clothes-ec-*.sql.gz
+./scripts/restore-postgres.sh backups/<archive>.sql.gz --target compose
 ```
+
+### Architecture Decision Summary (ADR-001) & Defense Checklist
+- **Shared Contracts & Isolation:** All TypeScript contracts live in `packages/types`; shared Python JWT/HMAC/KHQR helpers live in `packages/py-common`; PostgreSQL runs 5 isolated databases with `REVOKE CONNECT ... FROM PUBLIC` and `NetworkPolicy` ingress isolation (`ecommerce-microservices` namespace).
+- **Distributed Saga & Reliability:** Stock reservations (`select_for_update`), Bakong KHQR expiration/refresh extension, transactional `OrderOutboxEvent` delivery with exponential backoff, and idempotent internal refund endpoints keep cross-service state consistent.
+- **Defense Verification Gate:** `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build`, `python scripts/run_all_tests.py`, 5-service `makemigrations --check --dry-run`, `docker compose --profile all config --quiet`, and `kubectl kustomize infrastructure/kubernetes/overlays/local`.
 
 ### Continuous Integration Pipeline
 Every pull request triggers automated GitHub Actions workflows:

@@ -15,7 +15,7 @@ export default function NewsletterForm() {
   if (isSubmitted) {
     return (
       <div className="mt-6 border border-forest/30 bg-forest/5 p-4 text-xs text-forest">
-        ✓ Thank you for subscribing. Use code <strong className="font-bold underline">WELCOME10</strong> for 10% off your order.
+        ✓ Thank you for subscribing. You will receive early alerts for upcoming capsule releases and restocks.
       </div>
     );
   }

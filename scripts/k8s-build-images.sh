@@ -8,6 +8,8 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 K8S_API_URL="${NEXT_PUBLIC_API_URL:-http://localhost:30080/api/v1}"
 K8S_STORE_URL="${NEXT_PUBLIC_STORE_URL:-http://localhost:30000}"
+K8S_SITE_URL="${NEXT_PUBLIC_SITE_URL:-${K8S_STORE_URL}}"
+ALLOW_DEMO_PAYMENT="${NEXT_PUBLIC_ALLOW_DEMO_PAYMENT:-true}"
 BAKONG_ID="${BAKONG_ACCOUNT_ID:-clothes@abaa}"
 BAKONG_MERCHANT="${BAKONG_MERCHANT_NAME:-Clothes Apparel Co}"
 GOOGLE_CLIENT_ID_ARG="${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-${GOOGLE_CLIENT_ID:-}}"
@@ -38,6 +40,8 @@ docker build -t "ec-web:latest" \
   -f "${ROOT_DIR}/apps/web/Dockerfile" \
   --build-arg "NEXT_PUBLIC_API_URL=${K8S_API_URL}" \
   --build-arg "NEXT_PUBLIC_STORE_URL=${K8S_STORE_URL}" \
+  --build-arg "NEXT_PUBLIC_SITE_URL=${K8S_SITE_URL}" \
+  --build-arg "NEXT_PUBLIC_ALLOW_DEMO_PAYMENT=${ALLOW_DEMO_PAYMENT}" \
   --build-arg "NEXT_PUBLIC_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID_ARG}" \
   --build-arg "BAKONG_ACCOUNT_ID=${BAKONG_ID}" \
   --build-arg "BAKONG_MERCHANT_NAME=${BAKONG_MERCHANT}" \

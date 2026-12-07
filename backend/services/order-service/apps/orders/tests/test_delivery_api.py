@@ -118,3 +118,66 @@ class DeliveryAPITestCase(TestCase):
         )
         self.assertEqual(internal_res.status_code, status.HTTP_200_OK)
 
+    def test_tracking_view_returns_recipient_pii_only_with_valid_rider_token(self):
+        anon = self.client.get(f"/api/v1/orders/tracking/{self.shipment.tracking_number}/")
+        self.assertEqual(anon.status_code, status.HTTP_200_OK)
+        self.assertNotIn("recipient_phone", anon.json())
+
+        rider = self.client.get(
+            f"/api/v1/orders/tracking/{self.shipment.tracking_number}/",
+            HTTP_X_RIDER_TOKEN=self.shipment.rider_token,
+        )
+        self.assertEqual(rider.status_code, status.HTTP_200_OK)
+        self.assertEqual(rider.json()["recipient_phone"], self.shipment.recipient_phone)
+        self.assertEqual(rider.json()["recipient_name"], self.shipment.recipient_name)
+
+    def test_rider_status_endpoint_requires_pod_otp_or_photo_for_delivered(self):
+        # Unauthenticated / missing rider token fails closed
+        unauth = self.client.patch(
+            f"/api/v1/orders/tracking/{self.shipment.tracking_number}/status/",
+            {"status": "OUT_FOR_DELIVERY"},
+            format="json",
+        )
+        self.assertEqual(unauth.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Missing OTP and proof photo must fail closed with 400
+        bad = self.client.patch(
+            f"/api/v1/orders/tracking/{self.shipment.tracking_number}/status/",
+            {"status": "DELIVERED"},
+            format="json",
+            HTTP_X_RIDER_TOKEN=self.shipment.rider_token,
+        )
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Wrong OTP fails closed
+        wrong = self.client.patch(
+            f"/api/v1/orders/tracking/{self.shipment.tracking_number}/status/",
+            {"status": "DELIVERED", "delivery_otp": "000000"},
+            format="json",
+            HTTP_X_RIDER_TOKEN=self.shipment.rider_token,
+        )
+        self.assertEqual(wrong.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # FAILED_ATTEMPT requires non-empty failure_reason
+        bad_fail = self.client.patch(
+            f"/api/v1/orders/tracking/{self.shipment.tracking_number}/status/",
+            {"status": "FAILED_ATTEMPT"},
+            format="json",
+            HTTP_X_RIDER_TOKEN=self.shipment.rider_token,
+        )
+        self.assertEqual(bad_fail.status_code, status.HTTP_400_BAD_REQUEST)
+
+        # Valid OTP succeeds and syncs Order + Shipment
+        ok = self.client.patch(
+            f"/api/v1/orders/tracking/{self.shipment.tracking_number}/status/",
+            {"status": "DELIVERED", "delivery_otp": self.shipment.delivery_otp},
+            format="json",
+            HTTP_X_RIDER_TOKEN=self.shipment.rider_token,
+        )
+        self.assertEqual(ok.status_code, status.HTTP_200_OK)
+        self.shipment.refresh_from_db()
+        self.order.refresh_from_db()
+        self.assertEqual(self.shipment.status, "DELIVERED")
+        self.assertEqual(self.order.status, "DELIVERED")
+        self.assertIsNotNone(self.shipment.delivered_at)
+

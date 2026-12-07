@@ -10,7 +10,10 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
   selector:
     matchLabels:
       app: notification-service
@@ -19,6 +22,7 @@ spec:
       labels:
         app: notification-service
         app.kubernetes.io/name: notification-service
+        app.kubernetes.io/component: backend-service
         app.kubernetes.io/part-of: ecommerce-system
     spec:
       initContainers:
@@ -85,6 +89,30 @@ spec:
                 secretKeyRef:
                   name: services-secrets
                   key: INTERNAL_SERVICE_KEY
+            - name: TELEGRAM_BOT_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: integration-secrets
+                  key: TELEGRAM_BOT_TOKEN
+                  optional: true
+            - name: TELEGRAM_CHAT_ID
+              valueFrom:
+                secretKeyRef:
+                  name: integration-secrets
+                  key: TELEGRAM_CHAT_ID
+                  optional: true
+            - name: SMTP_USER
+              valueFrom:
+                secretKeyRef:
+                  name: integration-secrets
+                  key: SMTP_USER
+                  optional: true
+            - name: SMTP_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: integration-secrets
+                  key: SMTP_PASSWORD
+                  optional: true
           ports:
             - name: http
               containerPort: 8000
@@ -104,6 +132,11 @@ spec:
             periodSeconds: 20
             timeoutSeconds: 10
             failureThreshold: 5
+          securityContext:
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
           resources:
             requests:
               memory: "64Mi"

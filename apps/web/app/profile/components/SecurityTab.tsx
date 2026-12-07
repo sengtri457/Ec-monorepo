@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { User } from "@/types";
+import { changePassword } from "@/lib/api";
 
 interface SecurityTabProps {
   user: User;
@@ -17,7 +18,7 @@ export default function SecurityTab({ user, onLogout }: SecurityTabProps) {
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
 
-  const handlePasswordSubmit = (e: React.FormEvent) => {
+  const handlePasswordSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFeedback(null);
 
@@ -38,18 +39,26 @@ export default function SecurityTab({ user, onLogout }: SecurityTabProps) {
     }
 
     setIsUpdating(true);
-
-    // Simulate API update or fallback
-    setTimeout(() => {
-      setIsUpdating(false);
+    try {
+      const res = await changePassword({
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
       setFeedback({
         type: "success",
-        message: "Your password has been securely updated.",
+        message: res.message || "Your password has been securely updated.",
       });
-    }, 600);
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message: err instanceof Error ? err.message : "Unable to update password.",
+      });
+    } finally {
+      setIsUpdating(false);
+    }
   };
 
   return (

@@ -1,13 +1,16 @@
+import datetime
+import hashlib
 import logging
 import os
+import secrets
 import requests
 from django.conf import settings
 from rest_framework import generics, status, permissions
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from django.db import connection
+from django.db import connection, transaction
 from django.utils import timezone
-from apps.accounts.models import User, CustomerAddress
+from apps.accounts.models import User, CustomerAddress, PasswordResetToken
 from apps.accounts.serializers import (
     UserRegistrationSerializer,
     UserLoginSerializer,
@@ -15,6 +18,9 @@ from apps.accounts.serializers import (
     GoogleAuthSerializer,
     UserDetailSerializer,
     CustomerAddressSerializer,
+    ChangePasswordSerializer,
+    PasswordResetRequestSerializer,
+    PasswordResetConfirmSerializer,
 )
 from apps.accounts.authentication import generate_tokens_for_user
 
@@ -322,3 +328,125 @@ class AddressDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     def get_queryset(self):
         return CustomerAddress.objects.filter(user=self.request.user)
+
+
+class ChangePasswordView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        serializer = ChangePasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        current_password = serializer.validated_data['current_password']
+        new_password = serializer.validated_data['new_password']
+
+        user = request.user
+        if not user.check_password(current_password):
+            return Response(
+                {
+                    "error": {
+                        "code": "INVALID_PASSWORD",
+                        "message": "Current password is incorrect.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        user.set_password(new_password)
+        user.save(update_fields=['password'])
+        return Response({"message": "Password updated successfully."}, status=status.HTTP_200_OK)
+
+
+class PasswordResetRequestView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = PasswordResetRequestSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data['email'].strip()
+
+        generic_response = {
+            "message": "If an account exists for that email, a reset link has been sent."
+        }
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if not user:
+            return Response(generic_response, status=status.HTTP_200_OK)
+
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+        expires_at = timezone.now() + datetime.timedelta(minutes=15)
+
+        reset_record = PasswordResetToken.objects.create(
+            user=user,
+            token_hash=token_hash,
+            expires_at=expires_at,
+        )
+
+        reset_url = f"{settings.FRONTEND_SITE_URL}/reset-password?token={raw_token}"
+        try:
+            requests.post(
+                f"{settings.NOTIFICATION_SERVICE_URL}/internal/notifications/",
+                json={
+                    "user_id": user.id,
+                    "channel": "EMAIL",
+                    "event_type": "PASSWORD_RESET",
+                    "idempotency_key": f"pw-reset:{reset_record.id}",
+                    "recipient": user.email,
+                    "subject": "Reset your Clothes EC password",
+                    "message": (
+                        f"Use this link within 15 minutes to reset your password: {reset_url}"
+                    ),
+                    "metadata": {"reset_url": reset_url},
+                },
+                headers={"X-Internal-Service-Key": settings.INTERNAL_SERVICE_KEY},
+                timeout=3.0,
+            )
+        except Exception as exc:
+            logger.warning("Non-blocking failure sending password reset notification: %s", exc)
+
+        return Response(generic_response, status=status.HTTP_200_OK)
+
+
+class PasswordResetConfirmView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        serializer = PasswordResetConfirmSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        raw_token = serializer.validated_data['token'].strip()
+        new_password = serializer.validated_data['new_password']
+
+        token_hash = hashlib.sha256(raw_token.encode()).hexdigest()
+        now = timezone.now()
+
+        with transaction.atomic():
+            reset_token = (
+                PasswordResetToken.objects.select_for_update()
+                .select_related('user')
+                .filter(
+                    token_hash=token_hash,
+                    used_at__isnull=True,
+                    expires_at__gt=now,
+                )
+                .first()
+            )
+            if not reset_token or not reset_token.user.is_active:
+                return Response(
+                    {
+                        "error": {
+                            "code": "INVALID_OR_EXPIRED_TOKEN",
+                            "message": "This password reset token is invalid or has expired.",
+                        }
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            reset_token.user.set_password(new_password)
+            reset_token.user.save(update_fields=['password'])
+            reset_token.used_at = now
+            reset_token.save(update_fields=['used_at'])
+
+        return Response(
+            {"message": "Password has been reset successfully."},
+            status=status.HTTP_200_OK,
+        )

@@ -33,9 +33,12 @@ def _decode_jwt_payload(request) -> dict | None:
     if not secret:
         return None
     try:
-        return jwt.decode(parts[1], secret, algorithms=['HS256'])
+        payload = jwt.decode(parts[1], secret, algorithms=['HS256'])
     except jwt.PyJWTError:
         return None
+    if payload.get('token_type') != 'access':
+        return None
+    return payload
 
 
 def _is_staff_or_internal(request) -> bool:
@@ -358,6 +361,23 @@ class PaymentRefreshView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        try:
+            extended, reason = OrderServiceClient.extend_order_reservation(
+                str(payment.order_id),
+                ttl_minutes=_khqr_expiration_minutes(),
+            )
+        except OrderServiceUnavailableError:
+            return Response(
+                {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to extend stock reservation with order-service."}},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        if not extended:
+            err_status = status.HTTP_409_CONFLICT if reason == "STOCK_UNAVAILABLE" else status.HTTP_400_BAD_REQUEST
+            return Response(
+                {"error": {"code": reason or "STOCK_UNAVAILABLE", "message": "Reserved stock is no longer available for this order."}},
+                status=err_status,
+            )
+
         with transaction.atomic():
             locked = Payment.objects.select_for_update().get(id=payment.id)
             if locked.status in ('COMPLETED', 'REFUNDED'):
@@ -498,6 +518,17 @@ class PaymentVerifyView(APIView):
                         {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to verify order ownership."}},
                         status=status.HTTP_503_SERVICE_UNAVAILABLE,
                     )
+                if payment_lookup.status == 'EXPIRED' or (
+                    payment_lookup.status == 'PENDING'
+                    and payment_lookup.expires_at
+                    and timezone.now() >= payment_lookup.expires_at
+                ):
+                    payment_lookup.status = 'EXPIRED'
+                    payment_lookup.save(update_fields=['status'])
+                    return Response(
+                        {"error": {"code": "PAYMENT_EXPIRED", "message": "KHQR payment session expired. Refresh QR to continue."}},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
 
         payment, already_completed, sync_error = _complete_payment_and_notify(
             id,
@@ -599,3 +630,62 @@ class KHQRGenerateView(APIView):
             'currency': currency,
             'amount': str(amount),
         }, status=status.HTTP_200_OK)
+
+
+class InternalOrderPaymentRefundView(APIView):
+    permission_classes = [IsInternalService]
+
+    def post(self, request, order_id):
+        reason_ref = str((request.data or {}).get('reason', '')).strip()[:120]
+        now = timezone.now()
+
+        with transaction.atomic():
+            payments = list(
+                Payment.objects.select_for_update()
+                .filter(order_id=order_id)
+                .order_by('-created_at')
+            )
+            if not payments:
+                return Response(
+                    {"error": {"code": "NOT_FOUND", "message": "Payment record not found for order."}},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            payment = next(
+                (p for p in payments if p.status in ('COMPLETED', 'REFUNDED')),
+                payments[0],
+            )
+            if payment.status == 'REFUNDED':
+                return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_200_OK)
+
+            if payment.status != 'COMPLETED':
+                return Response(
+                    {
+                        "error": {
+                            "code": "PAYMENT_NOT_REFUNDABLE",
+                            "message": f"Payment in status {payment.status} cannot be refunded.",
+                        }
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            payment.status = 'REFUNDED'
+            payment.refunded_amount_usd = payment.amount_usd
+            payment.refund_reference = reason_ref
+            payment.refunded_at = now
+            payment.save(
+                update_fields=[
+                    'status',
+                    'refunded_amount_usd',
+                    'refund_reference',
+                    'refunded_at',
+                    'updated_at',
+                ]
+            )
+            PaymentTransaction.objects.create(
+                payment=payment,
+                action='REFUND_COMPLETED',
+                raw_data={'reason': reason_ref, 'amount_usd': str(payment.refunded_amount_usd)},
+            )
+
+        return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_200_OK)

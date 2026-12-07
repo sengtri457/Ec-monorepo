@@ -39,3 +39,6 @@ Thumbs.db
 .idea/
 .agent/
 .agents/
+
+# Postgres Backup Artifacts
+backups/

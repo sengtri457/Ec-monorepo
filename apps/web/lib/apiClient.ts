@@ -1,6 +1,7 @@
-import { getStorageItem, removeStorageItem } from "@/lib/storage";
+import { getStorageItem, setStorageItem, removeStorageItem } from "@/lib/storage";
 
 const K8S_NODE_PORTS = new Set(["30000", "30001", "30080"]);
+let refreshPromise: Promise<string | null> | null = null;
 
 /**
  * Resolves the API gateway base URL dynamically across SSR (cluster DNS),
@@ -11,7 +12,7 @@ export function getApiBase(): string {
     return (
       process.env.INTERNAL_API_URL ||
       process.env.NEXT_PUBLIC_API_URL ||
-      "http://127.0.0.1:8000/api/v1"
+      "http://127.0.0.1/api/v1"
     );
   }
 
@@ -20,10 +21,43 @@ export function getApiBase(): string {
     return `${protocol}//${hostname}:30080/api/v1`;
   }
 
-  return process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api/v1";
+  return process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1/api/v1";
 }
 
 export const API_BASE = getApiBase();
+
+async function refreshAccessToken(refreshToken: string): Promise<string | null> {
+  if (!refreshPromise) {
+    refreshPromise = (async () => {
+      try {
+        const res = await fetch(`${getApiBase()}/auth/refresh/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Accept: "application/json" },
+          body: JSON.stringify({ refresh: refreshToken }),
+        });
+        if (!res.ok) return null;
+        const data = (await res.json().catch(() => ({}))) as {
+          access?: string;
+          refresh?: string;
+          tokens?: { access?: string; refresh?: string };
+        };
+        const nextAccess = data.access || data.tokens?.access;
+        if (!nextAccess) return null;
+        setStorageItem("clothes_auth_token", nextAccess);
+        const nextRefresh = data.refresh || data.tokens?.refresh;
+        if (nextRefresh) {
+          setStorageItem("clothes_refresh_token", nextRefresh);
+        }
+        return nextAccess;
+      } catch {
+        return null;
+      } finally {
+        refreshPromise = null;
+      }
+    })();
+  }
+  return refreshPromise;
+}
 
 export interface RequestOptions extends RequestInit {
   params?: Record<string, string | number | boolean | undefined>;
@@ -78,15 +112,37 @@ export async function apiClient<T>(
     }
   }
 
-  const res = await fetch(url, {
+  let res = await fetch(url, {
     headers: mergedHeaders,
     ...rest,
   });
 
-  // Handle expired or invalid token
+  // Attempt single-flight silent JWT refresh on 401 before expiring session
+  const isAuthEndpoint =
+    endpoint.includes("/auth/refresh/") ||
+    endpoint.includes("/auth/login/") ||
+    endpoint.includes("/auth/register/");
   if (res.status === 401 && typeof window !== "undefined") {
-    removeStorageItem("clothes_auth_token");
-    window.dispatchEvent(new Event("clothes:auth-expired"));
+    const refreshToken = !skipAuth && !isAuthEndpoint
+      ? getStorageItem<string | null>("clothes_refresh_token", null)
+      : null;
+
+    if (refreshToken) {
+      const nextToken = await refreshAccessToken(refreshToken);
+      if (nextToken) {
+        mergedHeaders["Authorization"] = `Bearer ${nextToken}`;
+        res = await fetch(url, {
+          headers: mergedHeaders,
+          ...rest,
+        });
+      }
+    }
+
+    if (res.status === 401) {
+      removeStorageItem("clothes_auth_token");
+      removeStorageItem("clothes_refresh_token");
+      window.dispatchEvent(new Event("clothes:auth-expired"));
+    }
   }
 
   if (!res.ok) {

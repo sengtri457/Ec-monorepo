@@ -74,3 +74,22 @@ def test_is_internal_service_fails_closed_without_configured_key(monkeypatch):
     monkeypatch.setenv("INTERNAL_SERVICE_KEY", "custom-runtime-key")
     valid_req = SimpleNamespace(headers={"X-Internal-Service-Key": "custom-runtime-key"})
     assert perm.has_permission(valid_req, None) is True
+
+
+def test_khqr_matches_payment_service_tag29_and_tag99():
+    from decimal import Decimal
+    from py_common.khqr import generate_khqr_payload, generate_khqr_md5
+
+    payload = generate_khqr_payload(
+        bakong_account_id="clothes@abaa",
+        merchant_name="Clothes Apparel Co",
+        merchant_city="Phnom Penh",
+        amount=Decimal("25.50"),
+        currency="USD",
+        bill_number="CLO-20261205-TEST",
+        expiration_minutes=15,
+        timestamp_ms=1764900000000,
+    )
+    assert "52045999" in payload
+    assert "9934" in payload
+    assert len(generate_khqr_md5(payload)) == 32
