@@ -344,3 +344,10 @@ class TestUserService:
         )
         assert reuse_res.status_code == status.HTTP_400_BAD_REQUEST
 
+    def test_seed_users_is_idempotent_across_repeated_calls(self, db):
+        from django.core.management import call_command
+
+        call_command("seed_users")
+        call_command("seed_users")
+        assert User.objects.filter(email="admin@clothes.ec", is_staff=True).exists()
+

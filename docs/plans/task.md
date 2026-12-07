@@ -108,8 +108,8 @@
 | Task 106 | Wave 3: Sync Kubernetes Gateway CORS, ConfigMaps, Externalized Secrets & Outbox CronJob | Complete |
 | Task 107 | Wave 3: Harden Kubernetes Health Probes, `RollingUpdate`, `securityContext`, `NetworkPolicy`, `HPA` & Postgres DB Isolation | Complete |
 | Task 108 | Wave 3: Align Docker Compose Runtime, Dynamic Nginx DNS & Background Reaper/Outbox Workers | Complete |
-| Task 109 | Wave 3: Fix `seed_users`, Consolidate Product Seed & Add One-Command `bootstrap-demo` Scripts | In Progress |
-| Task 110 | Wave 4: Add `X-Request-ID` Correlation, Structured JSON Logs & Postgres Backup/Restore Runbook | Pending |
+| Task 109 | Wave 3: Fix `seed_users`, Consolidate Product Seed & Add One-Command `bootstrap-demo` Scripts | Complete |
+| Task 110 | Wave 4: Add `X-Request-ID` Correlation, Structured JSON Logs & Postgres Backup/Restore Runbook | In Progress |
 | Task 111 | Wave 4: Upgrade GitHub Actions DevSecOps CI (Postgres Job, `py-common`, Kustomize/Compose & Trivy) | Pending |
 | Task 112 | Wave 4: Repo Hygiene, README/LICENSE Alignment, Antislop Delivery Gate & `development` -> `main` Release | Pending |
 | Task 113 | SEO & OG: Fix Product API Pagination (`data.next`), Expose `updated_at` & `images[]`, and Enable ISR | Complete |

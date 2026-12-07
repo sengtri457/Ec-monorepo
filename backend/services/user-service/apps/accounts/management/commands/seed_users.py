@@ -63,8 +63,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         self.stdout.write("Seeding demo accounts into user_db...")
         for data in DEMO_ACCOUNTS:
-            addr_data = data.pop("address")
-            password = data.pop("password")
+            addr_data = data["address"]
+            password = data["password"]
             user, created = User.objects.get_or_create(
                 email=data["email"],
                 defaults={
