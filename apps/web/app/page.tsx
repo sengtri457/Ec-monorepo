@@ -451,67 +451,58 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* 7. Community Lookbook & Street Style Stories */}
+      {/* 7. Cambodia Delivery & Exchange Service Guarantees */}
       <section className="bg-paper border-b border-border py-14 px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <div className="flex flex-col sm:flex-row sm:items-end justify-between border-b-2 border-ink pb-3 mb-6 gap-2">
             <div>
               <span className="type-label text-[11px] uppercase tracking-widest text-ink-soft block">
-                Community
+                Service Guarantees
               </span>
               <h2 className="type-display text-2xl sm:text-3xl font-semibold text-ink mt-0.5">
-                Styled in Cambodia
+                Phnom Penh &amp; Provincial Delivery
               </h2>
             </div>
             <p className="text-xs text-ink-soft">
-              Real reviews from customers in Phnom Penh, Siem Reap, and across
-              Cambodia.
+              Verified courier dispatch, live GPS tracking, and Bakong KHQR or Cash on Delivery.
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
             <div className="border border-border bg-canvas/30 p-5 space-y-2.5">
               <span className="text-[11px] font-semibold text-ink-soft uppercase tracking-wider block">
-                Phnom Penh &bull; BKK1
+                Phnom Penh Express
               </span>
-              <p className="text-xs text-ink leading-relaxed italic">
-                &ldquo;The jacket has the exact structured drape I wanted
-                without feeling stiff in the heat. Arrived in 2 hours via
-                express rider.&rdquo;
+              <h3 className="font-heading text-sm font-semibold text-ink">
+                1 to 3 Hour Same-Day Rider
+              </h3>
+              <p className="text-xs text-ink-soft leading-relaxed">
+                Dispatched directly from our Toul Kork studio hub with live MapLibre GPS tracking and SMS/order link updates.
               </p>
-              <div className="pt-3 border-t border-border flex justify-between items-center text-[11px]">
-                <span className="font-semibold text-ink">Sophea C.</span>
-                <span className="text-ink-soft">Raw Denim Jacket</span>
-              </div>
             </div>
 
             <div className="border border-border bg-canvas/30 p-5 space-y-2.5">
               <span className="text-[11px] font-semibold text-ink-soft uppercase tracking-wider block">
-                Siem Reap &bull; Wat Bo
+                24 Provinces Nationwide
               </span>
-              <p className="text-xs text-ink leading-relaxed italic">
-                &ldquo;Ordered via KHQR scan. The packaging was immaculate and
-                the waffle fabric is so comfortable. Telegram support was
-                fast.&rdquo;
+              <h3 className="font-heading text-sm font-semibold text-ink">
+                1 to 2 Business Day Dispatch
+              </h3>
+              <p className="text-xs text-ink-soft leading-relaxed">
+                Tracked provincial parcels to Siem Reap, Battambang, Sihanoukville, and all 24 provinces across Cambodia.
               </p>
-              <div className="pt-3 border-t border-border flex justify-between items-center text-[11px]">
-                <span className="font-semibold text-ink">Vireak R.</span>
-                <span className="text-ink-soft">Thermal Long Sleeve</span>
-              </div>
             </div>
 
             <div className="border border-border bg-canvas/30 p-5 space-y-2.5">
               <span className="text-[11px] font-semibold text-ink-soft uppercase tracking-wider block">
-                Phnom Penh &bull; Tuol Kouk
+                30-Day Fit Guarantee
               </span>
-              <p className="text-xs text-ink leading-relaxed italic">
-                &ldquo;Clean minimalist design with substantial fabric weight.
-                The doorstep size exchange gave me complete confidence.&rdquo;
+              <h3 className="font-heading text-sm font-semibold text-ink">
+                Doorstep Size Exchange
+              </h3>
+              <p className="text-xs text-ink-soft leading-relaxed">
+                Inspect garments on arrival and request a rider size exchange or return directly from your order history.
               </p>
-              <div className="pt-3 border-t border-border flex justify-between items-center text-[11px]">
-                <span className="font-semibold text-ink">Dara K.</span>
-                <span className="text-ink-soft">Cropped Zip Hoodie</span>
-              </div>
             </div>
           </div>
 
@@ -524,7 +515,7 @@ export default async function Home() {
               </span>
             </div>
             <a
-              href="https://t.me/clothesconcierge"
+              href={process.env.NEXT_PUBLIC_TELEGRAM_URL || "https://t.me/clothesconcierge"}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 border border-ink bg-ink text-paper px-3.5 py-1.5 text-[11px] font-medium uppercase tracking-wider hover:bg-ink-soft transition-colors"

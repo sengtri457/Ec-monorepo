@@ -92,7 +92,7 @@ export default function HeaderMegaMenu({
                   <Link
                     href={buildCatalogHref({
                       audience: "men",
-                      subcategory: "sweater",
+                      search: "Denim",
                     })}
                     onClick={onCloseAll}
                     className="text-ink hover:text-terracotta-dark transition-colors block text-left"

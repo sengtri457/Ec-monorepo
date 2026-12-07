@@ -38,6 +38,18 @@ export default function AddToCartButton({ product }: AddToCartButtonProps) {
   const [sizeError, setSizeError] = useState(false);
   const [quantity, setQuantity] = useState(1);
   const [showStickyBar, setShowStickyBar] = useState(false);
+  const [showSizeGuide, setShowSizeGuide] = useState(false);
+
+  useEffect(() => {
+    if (!showSizeGuide) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowSizeGuide(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showSizeGuide]);
 
   // Active variant resolution
   const selectedVariant = useMemo<ProductVariant | undefined>(() => {
@@ -142,9 +154,13 @@ export default function AddToCartButton({ product }: AddToCartButtonProps) {
                 <span className="text-ink-soft font-normal">Required</span>
               )}
             </span>
-            <span className="text-ink-soft text-xs underline underline-offset-2 cursor-pointer hover:text-ink">
+            <button
+              type="button"
+              onClick={() => setShowSizeGuide(true)}
+              className="text-ink-soft text-xs underline underline-offset-2 cursor-pointer hover:text-ink"
+            >
               Fit &amp; Size Guide
-            </span>
+            </button>
           </div>
 
           {/* Size Pills Grid */}
@@ -361,6 +377,55 @@ export default function AddToCartButton({ product }: AddToCartButtonProps) {
               <span>•</span>
               <span>${((selectedVariant?.price ?? product.price) * currentQuantity).toFixed(2)}</span>
             </button>
+          </div>
+        </div>
+      )}
+
+      {showSizeGuide && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="fixed inset-0 bg-ink/60 backdrop-blur-xs"
+            onClick={() => setShowSizeGuide(false)}
+            aria-hidden="true"
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="size-guide-title"
+            className="relative z-10 w-full max-w-md border border-border bg-paper p-6 shadow-xl text-xs"
+          >
+            <div className="flex items-center justify-between border-b border-border pb-3 mb-4">
+              <h3 id="size-guide-title" className="font-heading text-sm font-semibold text-ink uppercase tracking-wider">
+                Fit &amp; Size Guide
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowSizeGuide(false)}
+                aria-label="Close size guide"
+                className="min-h-[36px] min-w-[36px] flex items-center justify-center text-ink-soft hover:text-ink cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <p className="text-ink-soft mb-3">
+              Measurements in centimeters for our relaxed studio cut. Free doorstep size exchange on all Cambodia orders.
+            </p>
+            <table className="w-full border-collapse border border-border text-left">
+              <thead className="bg-surface text-ink">
+                <tr>
+                  <th className="border border-border px-2.5 py-1.5">Size</th>
+                  <th className="border border-border px-2.5 py-1.5">Chest (cm)</th>
+                  <th className="border border-border px-2.5 py-1.5">Waist (cm)</th>
+                  <th className="border border-border px-2.5 py-1.5">EU Shoe</th>
+                </tr>
+              </thead>
+              <tbody className="text-ink-soft">
+                <tr><td className="border border-border px-2.5 py-1.5 font-semibold text-ink">S</td><td className="border border-border px-2.5 py-1.5">92-96</td><td className="border border-border px-2.5 py-1.5">74-78</td><td className="border border-border px-2.5 py-1.5">38-39</td></tr>
+                <tr><td className="border border-border px-2.5 py-1.5 font-semibold text-ink">M</td><td className="border border-border px-2.5 py-1.5">98-102</td><td className="border border-border px-2.5 py-1.5">80-84</td><td className="border border-border px-2.5 py-1.5">40-41</td></tr>
+                <tr><td className="border border-border px-2.5 py-1.5 font-semibold text-ink">L</td><td className="border border-border px-2.5 py-1.5">104-108</td><td className="border border-border px-2.5 py-1.5">86-90</td><td className="border border-border px-2.5 py-1.5">42-43</td></tr>
+                <tr><td className="border border-border px-2.5 py-1.5 font-semibold text-ink">XL</td><td className="border border-border px-2.5 py-1.5">110-116</td><td className="border border-border px-2.5 py-1.5">92-98</td><td className="border border-border px-2.5 py-1.5">44-45</td></tr>
+              </tbody>
+            </table>
           </div>
         </div>
       )}

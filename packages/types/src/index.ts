@@ -120,6 +120,8 @@ export type Customer = {
 
 export type Order = {
   id: string;
+  backendId?: string;
+  guestAccessToken?: string;
   createdAt: string;
   customer: Customer;
   items: CartItem[];
@@ -129,8 +131,8 @@ export type Order = {
   total: number;
   totalKhr?: number;
   trackingNumber?: string;
-  status?: "confirmed" | "processing" | "out_for_delivery" | "delivered" | "pending";
-  paymentStatus?: "PAID" | "UNPAID" | "PENDING" | "FAILED" | string;
+  status?: "confirmed" | "processing" | "shipped" | "out_for_delivery" | "delivered" | "pending" | "cancelled";
+  paymentStatus?: "PAID" | "UNPAID" | "REFUNDED" | "PENDING" | "FAILED" | string;
 };
 
 export type UserAddress = {

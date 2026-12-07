@@ -70,7 +70,8 @@ describe("Footer RSC migration & WCAG AA dark-surface contrast", () => {
     fireEvent.change(emailInput, { target: { value: "guest@clothes.com" } });
     fireEvent.submit(emailInput.closest("form")!);
 
-    expect(screen.getByText("WELCOME10")).toBeTruthy();
+    expect(screen.getByText("Welcome to the Capsule")).toBeTruthy();
+    expect(screen.queryByText(/WELCOME10/i)).toBeNull();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Scroll back to top of page" }),

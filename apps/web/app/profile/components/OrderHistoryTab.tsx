@@ -1,129 +1,96 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Order } from "@/types";
 import { getOrders } from "@/lib/orders";
-import { fetchCustomerOrders } from "@/lib/api";
+import { fetchCustomerOrders, fetchOrCreateOrderPayment } from "@/lib/api";
 import { toKhr } from "@/lib/cambodiaLocations";
-
-// Fallback demo orders for initial presentation if no orders have been placed locally
-const DEMO_ORDERS: Order[] = [
-  {
-    id: "ORD-20261122-8492",
-    createdAt: new Date().toISOString(),
-    customer: {
-      name: "Sophea Chan",
-      email: "sophea.chan@gmail.com",
-      phone: "012889977",
-      telegram: "@sopheachan",
-      address: "House #42, Street 310, Boeung Keng Kang 1",
-      cityProvince: "Phnom Penh",
-      khanDistrict: "Chamkarmon",
-      sangkatCommune: "Boeung Keng Kang 1 (BKK1)",
-      streetAddress: "House #42, Street 310",
-      landmark: "Near Brown Coffee BKK57",
-      shippingMethod: "phnom_penh_express",
-      paymentMethod: "khqr",
-    },
-    items: [
-      {
-        productId: 1,
-        title: "Boxy Heavyweight Tee - Vintage Wash",
-        price: 38,
-        selectedSize: "L",
-        selectedColor: "Washed Black",
-        quantity: 2,
-        thumbnail: "/collection/ctrl-tee.webp",
-      },
-    ],
-    subtotal: 76,
-    shippingCost: 2.5,
-    tax: 0,
-    total: 78.5,
-    totalKhr: 321850,
-    status: "out_for_delivery",
-    paymentStatus: "PAID",
-    trackingNumber: "EXP-PP-8492",
-  },
-  {
-    id: "ORD-20261118-2910",
-    createdAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000).toISOString(),
-    customer: {
-      name: "Sophea Chan",
-      email: "sophea.chan@gmail.com",
-      phone: "012889977",
-      telegram: "@sopheachan",
-      address: "House #42, Street 310, Boeung Keng Kang 1",
-      cityProvince: "Phnom Penh",
-      khanDistrict: "Chamkarmon",
-      sangkatCommune: "Boeung Keng Kang 1 (BKK1)",
-      streetAddress: "House #42, Street 310",
-      landmark: "Near Brown Coffee BKK57",
-      shippingMethod: "phnom_penh_standard",
-      paymentMethod: "cod",
-    },
-    items: [
-      {
-        productId: 2,
-        title: "Pleated Wide-Leg Trousers",
-        price: 65,
-        selectedSize: "32",
-        selectedColor: "Charcoal",
-        quantity: 1,
-        thumbnail: "/collection/ctrl-trouser.webp",
-      },
-    ],
-    subtotal: 65,
-    shippingCost: 0,
-    tax: 0,
-    total: 65,
-    totalKhr: 266500,
-    status: "delivered",
-    paymentStatus: "PAID",
-    trackingNumber: "STD-PP-2910",
-  },
-];
+import KhqrModal from "@/components/KhqrModal";
 
 export default function OrderHistoryTab() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [khqrError, setKhqrError] = useState<string | null>(null);
+  const [resumingOrderId, setResumingOrderId] = useState<string | null>(null);
+  const [khqrModalState, setKhqrModalState] = useState<{
+    isOpen: boolean;
+    paymentId: string;
+    orderNumber: string;
+    orderToken?: string;
+    payload: string;
+    expiresAt?: string;
+    amountUsd: number;
+    amountKhr: number;
+  }>({
+    isOpen: false,
+    paymentId: "",
+    orderNumber: "",
+    orderToken: undefined,
+    payload: "",
+    expiresAt: undefined,
+    amountUsd: 0,
+    amountKhr: 0,
+  });
 
-  useEffect(() => {
-    let isMounted = true;
-
-    async function loadOrders() {
-      setIsLoading(true);
-      try {
-        const backendOrders = await fetchCustomerOrders();
-        if (isMounted && backendOrders && backendOrders.length > 0) {
-          setOrders(backendOrders);
-          setIsLoading(false);
-          return;
-        }
-      } catch (e) {
-        console.warn("Backend orders fetch error, falling back to local:", e);
-      }
-
-      // Fallback to local storage
-      const localOrders = getOrders();
-      if (isMounted) {
-        if (localOrders && localOrders.length > 0) {
-          setOrders(localOrders);
-        } else {
-          setOrders(DEMO_ORDERS);
-        }
+  const loadOrders = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const backendOrders = await fetchCustomerOrders();
+      if (backendOrders && backendOrders.length > 0) {
+        setOrders(backendOrders);
         setIsLoading(false);
+        return;
       }
+    } catch (e) {
+      console.warn("Backend orders fetch error, falling back to local:", e);
     }
 
-    loadOrders();
-
-    return () => {
-      isMounted = false;
-    };
+    const localOrders = getOrders();
+    setOrders(localOrders || []);
+    setIsLoading(false);
   }, []);
+
+  useEffect(() => {
+    queueMicrotask(() => {
+      void loadOrders();
+    });
+  }, [loadOrders]);
+
+  const handleResumeKhqr = async (order: Order) => {
+    if (!order.backendId) {
+      setKhqrError(`Unable to resume payment for ${order.id}: missing backend order ID.`);
+      return;
+    }
+    setKhqrError(null);
+    setResumingOrderId(order.id);
+    try {
+      const payment = await fetchOrCreateOrderPayment(
+        order.backendId,
+        order.id,
+        order.total,
+        order.totalKhr,
+        order.guestAccessToken
+      );
+      setKhqrModalState({
+        isOpen: true,
+        paymentId: payment.id,
+        orderNumber: order.id,
+        orderToken: order.guestAccessToken,
+        payload: payment.khqr_payload,
+        expiresAt: payment.expires_at,
+        amountUsd: parseFloat(String(payment.amount_usd || order.total)),
+        amountKhr: payment.amount_khr || order.totalKhr || Math.round(order.total * 4100),
+      });
+    } catch (err) {
+      setKhqrError(
+        err instanceof Error ? err.message : "Unable to load KHQR payment session."
+      );
+    } finally {
+      setResumingOrderId(null);
+    }
+  };
 
   const getStatusBadge = (status?: string) => {
     switch (status?.toLowerCase()) {
@@ -134,6 +101,7 @@ export default function OrderHistoryTab() {
             Delivered
           </span>
         );
+      case "shipped":
       case "out_for_delivery":
         return (
           <span className="inline-flex items-center gap-1 bg-ctrl-red/10 text-ctrl-red border border-ctrl-red/30 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
@@ -149,6 +117,12 @@ export default function OrderHistoryTab() {
             Processing
           </span>
         );
+      case "cancelled":
+        return (
+          <span className="inline-flex items-center gap-1 bg-surface text-ink-soft border border-border-strong px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
+            Cancelled
+          </span>
+        );
       default:
         return (
           <span className="inline-flex items-center gap-1 bg-surface text-ink-soft border border-border px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider">
@@ -159,19 +133,27 @@ export default function OrderHistoryTab() {
   };
 
   const getPaymentBadge = (paymentMethod?: string, paymentStatus?: string) => {
-    const isPaid = paymentStatus?.toUpperCase() === "PAID";
+    const upperStatus = (paymentStatus || "").toUpperCase();
+    if (upperStatus === "REFUNDED") {
+      return (
+        <span className="inline-flex items-center gap-1 border border-border-strong bg-surface px-2 py-0.5 text-[10px] font-medium text-ink">
+          <span>Refunded</span>
+        </span>
+      );
+    }
+    const isPaid = upperStatus === "PAID";
     if (paymentMethod === "khqr") {
       return (
         <span className="inline-flex items-center gap-1 border border-ctrl-red/40 bg-ctrl-red/5 px-2 py-0.5 text-[10px] font-medium text-ctrl-red">
           <span className="font-semibold">KHQR</span>
-          <span>{isPaid ? "Paid" : "Pending"}</span>
+          <span>{isPaid ? "Paid" : "Awaiting Payment"}</span>
         </span>
       );
     }
     return (
       <span className="inline-flex items-center gap-1 border border-border bg-surface px-2 py-0.5 text-[10px] font-medium text-ink-soft">
         <span>COD</span>
-        <span>(Cash on Delivery)</span>
+        <span>{isPaid ? "Paid" : "(Cash on Delivery)"}</span>
       </span>
     );
   };
@@ -337,7 +319,22 @@ export default function OrderHistoryTab() {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
+                  {order.customer?.paymentMethod === "khqr" &&
+                    (order.paymentStatus || "").toUpperCase() !== "PAID" &&
+                    (order.paymentStatus || "").toUpperCase() !== "REFUNDED" &&
+                    (order.status || "").toLowerCase() !== "cancelled" &&
+                    order.backendId && (
+                      <button
+                        type="button"
+                        disabled={resumingOrderId === order.id}
+                        onClick={() => handleResumeKhqr(order)}
+                        className="border border-ctrl-red bg-ctrl-red text-paper px-3 py-1.5 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+                      >
+                        {resumingOrderId === order.id ? "Loading QR..." : "Resume KHQR Payment"}
+                      </button>
+                    )}
+
                   <Link
                     href={`/tracking/${order.trackingNumber || order.id}`}
                     className="border border-border bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:border-ink hover:bg-paper transition-colors inline-flex items-center gap-1.5 cursor-pointer shadow-2xs"
@@ -364,6 +361,29 @@ export default function OrderHistoryTab() {
           ))}
         </div>
       )}
+
+      {khqrError && (
+        <div role="alert" className="border border-ctrl-red/40 bg-ctrl-red/10 px-4 py-3 text-xs text-ctrl-red">
+          {khqrError}
+        </div>
+      )}
+
+      <KhqrModal
+        key={khqrModalState.paymentId || "history-khqr-modal"}
+        isOpen={khqrModalState.isOpen}
+        onClose={() => setKhqrModalState((prev) => ({ ...prev, isOpen: false }))}
+        onSuccess={() => {
+          setKhqrModalState((prev) => ({ ...prev, isOpen: false }));
+          void loadOrders();
+        }}
+        paymentId={khqrModalState.paymentId}
+        orderNumber={khqrModalState.orderNumber}
+        orderToken={khqrModalState.orderToken}
+        khqrPayload={khqrModalState.payload}
+        expiresAt={khqrModalState.expiresAt}
+        amountUsd={khqrModalState.amountUsd}
+        amountKhr={khqrModalState.amountKhr}
+      />
     </div>
   );
 }

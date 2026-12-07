@@ -122,8 +122,15 @@ export default function KhqrModal({
 
   useEffect(() => {
     if (!isOpen) return;
-    setSecondsRemaining(computeSecondsRemaining(expiresAt, 900));
-    setVerifyError(null);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      setSecondsRemaining(computeSecondsRemaining(expiresAt, 900));
+      setVerifyError(null);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen, expiresAt]);
 
   useEffect(() => {

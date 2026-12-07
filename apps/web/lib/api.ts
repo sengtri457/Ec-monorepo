@@ -435,15 +435,51 @@ interface DjangoOrderResponse {
   guest_access_token?: string;
   status: string;
   payment_status?: string;
+  payment_method?: string;
   items?: Array<{
     sku?: string;
     variant?: { product_id?: number; id?: number };
     size?: string;
     color?: string;
     product_title?: string;
+    product_thumbnail?: string;
     unit_price: string;
     quantity: number;
   }>;
+}
+
+export async function fetchOrCreateOrderPayment(
+  orderId: string,
+  orderNumber: string,
+  amountUsd: number,
+  amountKhr?: number,
+  orderToken?: string
+): Promise<{
+  id: string;
+  khqr_payload: string;
+  expires_at?: string;
+  amount_usd: string | number;
+  amount_khr: number;
+}> {
+  const headers = orderToken ? { "X-Order-Token": orderToken } : undefined;
+  try {
+    return await apiClient(`/payments/order/${orderId}/`, {
+      headers,
+      cache: "no-store",
+    });
+  } catch {
+    return apiClient(`/payments/`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        order_id: orderId,
+        order_number: orderNumber,
+        payment_method: "KHQR",
+        amount_usd: amountUsd.toFixed(2),
+        amount_khr: amountKhr || Math.round(amountUsd * 4100),
+      }),
+    });
+  }
 }
 
 /**
@@ -457,7 +493,10 @@ export async function fetchOrderDetail(
     let orderToken = token;
     if (!orderToken && typeof window !== "undefined") {
       const sp = new URLSearchParams(window.location.search);
-      orderToken = sp.get("token") || undefined;
+      orderToken =
+        sp.get("token") ||
+        window.sessionStorage.getItem(`order_token:${orderNumber}`) ||
+        undefined;
     }
 
     const data = await apiClient<DjangoOrderResponse>(`/orders/${orderNumber}/`, {
@@ -467,11 +506,12 @@ export async function fetchOrderDetail(
     });
 
     let detectedPaymentMethod: PaymentMethod =
+      (data.payment_method?.toLowerCase() as PaymentMethod) ||
       (data.payments?.[0]?.payment_method?.toLowerCase() as PaymentMethod) ||
       (data.payment_status === "UNPAID" ? "cod" : ("khqr" as PaymentMethod));
 
     const paymentOrderToken = orderToken || data.guest_access_token;
-    if (data.id) {
+    if (data.id && !data.payment_method) {
       try {
         const payRes = await apiClient<{ payment_method?: string }>(`/payments/order/${data.id}/`, {
           headers: paymentOrderToken ? { "X-Order-Token": paymentOrderToken } : undefined,
@@ -487,6 +527,8 @@ export async function fetchOrderDetail(
 
     return {
       id: data.order_number,
+      backendId: data.id,
+      guestAccessToken: data.guest_access_token,
       createdAt: data.created_at,
       customer: {
         name: data.customer_name,
@@ -513,7 +555,7 @@ export async function fetchOrderDetail(
         selectedColor: item.color,
         title: item.product_title || "Apparel Item",
         price: parseFloat(item.unit_price),
-        thumbnail: "/collection/ctrl-blazer.webp",
+        thumbnail: item.product_thumbnail || "/collection/ctrl-blazer.webp",
         quantity: item.quantity,
       })),
       subtotal: parseFloat(data.subtotal),
@@ -625,6 +667,8 @@ export async function fetchCustomerOrders(): Promise<Order[]> {
     const orderList = Array.isArray(res) ? res : res.results || [];
     return orderList.map((data: DjangoOrderResponse) => ({
       id: data.order_number,
+      backendId: data.id,
+      guestAccessToken: data.guest_access_token,
       createdAt: data.created_at,
       customer: {
         name: data.customer_name || "",
@@ -640,6 +684,7 @@ export async function fetchCustomerOrders(): Promise<Order[]> {
         shippingMethod: (data.shipping_method?.code as ShippingMethod) || "phnom_penh_express",
         shippingCost: parseFloat(String(data.shipping_cost || "0")),
         paymentMethod:
+          (data.payment_method?.toLowerCase() as PaymentMethod) ||
           (data.payments?.[0]?.payment_method?.toLowerCase() as PaymentMethod) ||
           (data.payment_status === "UNPAID" ? "cod" : ("khqr" as PaymentMethod)),
         orderNotes: data.order_notes,
@@ -653,7 +698,7 @@ export async function fetchCustomerOrders(): Promise<Order[]> {
         selectedColor: item.color,
         title: item.product_title || "Apparel Item",
         price: parseFloat(String(item.unit_price || "0")),
-        thumbnail: "/collection/ctrl-blazer.webp",
+        thumbnail: item.product_thumbnail || "/collection/ctrl-blazer.webp",
         quantity: item.quantity,
       })),
       subtotal: parseFloat(String(data.subtotal || "0")),
