@@ -125,7 +125,7 @@
 | Task 123 | Speed Index: Remove Hero Paint Delay & Convert Swing Physics to On-Demand rAF | Complete |
 | Task 124 | LCP & Regression Tests: Tune Hero Image Priority/`sizes`, Wire `PiecesList` & Add Unit Tests | Complete |
 | Task 125 | Final Verification: Production Build, Typecheck, Lint, Live `next start` & Header Checks | Complete |
-| Task 126 | Perf: Decouple `AuthContext` from `lib/api.ts` & Lazy-Load Global `StorefrontOverlays` | Pending |
+| Task 126 | Perf: Decouple `AuthContext` from `lib/api.ts` & Lazy-Load Global `StorefrontOverlays` | Complete |
 | Task 127 | Perf & A11y: Convert `Footer` to React Server Component & Fix Dark-Surface Contrast | Pending |
 | Task 128 | Perf & A11y: Code-Split `Header` Overlays, Remove Logo `priority` & Label Primary `<nav>` | Pending |
 | Task 129 | LCP & SEO: Tune Hero `fetchPriority`, Trim `next.config.ts` `srcSet` Widths & Clean `robots.ts` | Pending |

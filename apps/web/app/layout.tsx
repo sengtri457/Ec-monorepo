@@ -6,9 +6,7 @@ import { AuthProvider } from "@/context/AuthContext";
 import { WishlistProvider } from "@/context/WishlistContext";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import Toast from "@/components/Toast";
-import CartDrawer from "@/components/CartDrawer";
-import WishlistDrawer from "@/components/WishlistDrawer";
+import StorefrontOverlays from "@/components/StorefrontOverlays";
 import { DEFAULT_DESCRIPTION, getSiteUrl, SITE_NAME, SITE_TAGLINE } from "@/lib/seo";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -100,9 +98,7 @@ export default function RootLayout({
               <Header />
               <main className="flex-1">{children}</main>
               <Footer />
-              <CartDrawer />
-              <WishlistDrawer />
-              <Toast />
+              <StorefrontOverlays />
             </WishlistProvider>
           </CartProvider>
         </AuthProvider>
