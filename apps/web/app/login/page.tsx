@@ -260,6 +260,13 @@ function LoginForm() {
               placeholder="••••••••"
               className="w-full border border-border bg-canvas px-3.5 py-2.5 text-xs text-ink placeholder:text-ink-soft/50 focus:border-ink focus:outline-none"
             />
+            {!isSignUp && (
+              <div className="mt-1.5 text-right">
+                <Link href="/forgot-password" className="text-[11px] text-ink-soft underline hover:text-ink">
+                  Forgot password?
+                </Link>
+              </div>
+            )}
           </div>
 
           <button

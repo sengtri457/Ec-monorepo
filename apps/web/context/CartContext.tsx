@@ -12,6 +12,11 @@ import React, {
 } from "react";
 import { CartItem } from "@/types";
 import { getStorageItem, setStorageItem } from "@/lib/storage";
+import {
+  fetchServerCart,
+  syncServerCartItem,
+  removeServerCartItem,
+} from "@/lib/api";
 
 const CART_STORAGE_KEY = "cart";
 
@@ -249,12 +254,62 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
   const toastTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const initialLoadRef = useRef(false);
+  const serverItemIdByVariantRef = useRef<Map<number, number>>(new Map());
+  const itemsRef = useRef<CartItem[]>([]);
 
-  // Load from localStorage on mount
+  useEffect(() => {
+    itemsRef.current = state.items;
+  }, [state.items]);
+
+  // Load from localStorage on mount and hydrate authenticated backend cart if present
   useEffect(() => {
     const savedCart = getStorageItem<CartItem[]>(CART_STORAGE_KEY, []);
     dispatch({ type: "LOAD", payload: savedCart });
     initialLoadRef.current = true;
+
+    const hasToken =
+      typeof window !== "undefined" && Boolean(window.localStorage.getItem("clothes_auth_token"));
+    if (!hasToken) return;
+
+    let active = true;
+    void fetchServerCart().then((serverItems) => {
+      if (!active || !serverItems || serverItems.length === 0) return;
+      for (const s of serverItems) {
+        if (s.variant_id && s.id) {
+          serverItemIdByVariantRef.current.set(s.variant_id, s.id);
+        }
+      }
+      const mergedMap = new Map<string, CartItem>();
+      for (const localItem of savedCart) {
+        mergedMap.set(getCartItemKey(localItem), localItem);
+      }
+      for (const s of serverItems) {
+        const key = String(s.variant_id || s.sku || "");
+        const existing = Array.from(mergedMap.values()).find(
+          (i) => i.variantId === s.variant_id || getCartItemKey(i) === key
+        );
+        if (!existing && s.variant_id) {
+          mergedMap.set(`srv-${s.variant_id}`, {
+            id: s.sku || `srv-${s.variant_id}`,
+            productId: 1,
+            variantId: s.variant_id,
+            sku: s.sku || "",
+            title: s.product_title || "Apparel Item",
+            price: parseFloat(String(s.unit_price || "0")),
+            thumbnail: "/collection/ctrl-blazer.webp",
+            selectedSize: s.size || undefined,
+            selectedColor: s.color || undefined,
+            quantity: s.quantity,
+            selected: s.is_selected ?? true,
+          });
+        }
+      }
+      dispatch({ type: "LOAD", payload: Array.from(mergedMap.values()) });
+    });
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Save to localStorage only after initial load has occurred
@@ -299,12 +354,43 @@ export function CartProvider({ children }: { children: ReactNode }) {
       if (showDrawer) {
         setIsDrawerOpen(true);
       }
+
+      const hasToken =
+        typeof window !== "undefined" && Boolean(window.localStorage.getItem("clothes_auth_token"));
+      if (hasToken && item.variantId) {
+        void syncServerCartItem({
+          variant_id: item.variantId,
+          quantity,
+          product_title: item.title,
+          sku: item.sku || "",
+          size: item.selectedSize || "",
+          color: item.selectedColor || "",
+          unit_price: item.price,
+          is_selected: true,
+        }).then((serverItems) => {
+          for (const s of serverItems) {
+            if (s.variant_id && s.id) {
+              serverItemIdByVariantRef.current.set(s.variant_id, s.id);
+            }
+          }
+        });
+      }
     },
     [showToast]
   );
 
   const removeItem = useCallback((idOrProductId: string | number) => {
+    const target = itemsRef.current.find((i) => matchesItem(i, idOrProductId));
     dispatch({ type: "REMOVE", payload: { idOrProductId } });
+    const hasToken =
+      typeof window !== "undefined" && Boolean(window.localStorage.getItem("clothes_auth_token"));
+    if (hasToken && target?.variantId) {
+      const serverId = serverItemIdByVariantRef.current.get(target.variantId);
+      if (serverId) {
+        serverItemIdByVariantRef.current.delete(target.variantId);
+        void removeServerCartItem(serverId);
+      }
+    }
   }, []);
 
   const updateQty = useCallback((idOrProductId: string | number, quantity: number, maxStock?: number) => {

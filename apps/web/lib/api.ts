@@ -871,5 +871,120 @@ export async function deleteCustomerAddress(id: number): Promise<boolean> {
   }
 }
 
+export async function changePassword(payload: {
+  current_password: string;
+  new_password: string;
+}): Promise<{ message: string }> {
+  return apiClient<{ message: string }>("/auth/password/change/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function requestPasswordReset(email: string): Promise<{ message: string }> {
+  return apiClient<{ message: string }>("/auth/password/reset-request/", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export async function confirmPasswordReset(payload: {
+  token: string;
+  new_password: string;
+}): Promise<{ message: string }> {
+  return apiClient<{ message: string }>("/auth/password/reset-confirm/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function cancelCustomerOrder(
+  orderNumber: string,
+  reason = "",
+  orderToken?: string
+): Promise<{ ok: boolean; error?: string }> {
+  const token =
+    orderToken ||
+    (typeof window !== "undefined"
+      ? window.sessionStorage.getItem(`order_token:${orderNumber}`) || undefined
+      : undefined);
+  await apiClient(`/orders/${encodeURIComponent(orderNumber)}/cancel/`, {
+    method: "POST",
+    params: token ? { token } : undefined,
+    headers: token ? { "X-Order-Token": token } : undefined,
+    body: JSON.stringify({ reason }),
+  });
+  return { ok: true };
+}
+
+export async function requestOrderReturn(
+  orderNumber: string,
+  reason: string,
+  orderToken?: string
+): Promise<{ ok: boolean; id?: string; status?: string }> {
+  const token =
+    orderToken ||
+    (typeof window !== "undefined"
+      ? window.sessionStorage.getItem(`order_token:${orderNumber}`) || undefined
+      : undefined);
+  const res = await apiClient<{ id: string; status: string }>(
+    `/orders/${encodeURIComponent(orderNumber)}/returns/`,
+    {
+      method: "POST",
+      params: token ? { token } : undefined,
+      headers: token ? { "X-Order-Token": token } : undefined,
+      body: JSON.stringify({ reason }),
+    }
+  );
+  return { ok: true, id: res.id, status: res.status };
+}
+
+export interface ServerCartItemPayload {
+  id?: number;
+  variant_id: number;
+  product_title?: string;
+  sku?: string;
+  size?: string;
+  color?: string;
+  unit_price?: number | string;
+  quantity: number;
+  is_selected?: boolean;
+}
+
+export async function fetchServerCart(): Promise<ServerCartItemPayload[]> {
+  try {
+    const res = await apiClient<{ items?: ServerCartItemPayload[] }>("/cart/", {
+      cache: "no-store",
+    });
+    return res?.items || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function syncServerCartItem(
+  item: ServerCartItemPayload
+): Promise<ServerCartItemPayload[]> {
+  try {
+    const res = await apiClient<{ items?: ServerCartItemPayload[] }>("/cart/items/", {
+      method: "POST",
+      body: JSON.stringify(item),
+    });
+    return res?.items || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function removeServerCartItem(itemId: number): Promise<void> {
+  try {
+    await apiClient(`/cart/items/${itemId}/`, {
+      method: "DELETE",
+    });
+  } catch {
+    // Preserve optimistic local cart state
+  }
+}
+
 export default fetchDeliveryTracking;
 

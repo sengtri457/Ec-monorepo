@@ -5,7 +5,12 @@ import Link from "next/link";
 import Image from "next/image";
 import { Order } from "@/types";
 import { getOrders } from "@/lib/orders";
-import { fetchCustomerOrders, fetchOrCreateOrderPayment } from "@/lib/api";
+import {
+  fetchCustomerOrders,
+  fetchOrCreateOrderPayment,
+  cancelCustomerOrder,
+  requestOrderReturn,
+} from "@/lib/api";
 import { toKhr } from "@/lib/cambodiaLocations";
 import KhqrModal from "@/components/KhqrModal";
 
@@ -14,6 +19,13 @@ export default function OrderHistoryTab() {
   const [isLoading, setIsLoading] = useState(true);
   const [khqrError, setKhqrError] = useState<string | null>(null);
   const [resumingOrderId, setResumingOrderId] = useState<string | null>(null);
+  const [cancelTargetOrder, setCancelTargetOrder] = useState<Order | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [returnTargetOrder, setReturnTargetOrder] = useState<Order | null>(null);
+  const [returnReason, setReturnReason] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
+  const [isActionSubmitting, setIsActionSubmitting] = useState(false);
   const [khqrModalState, setKhqrModalState] = useState<{
     isOpen: boolean;
     paymentId: string;
@@ -57,6 +69,64 @@ export default function OrderHistoryTab() {
       void loadOrders();
     });
   }, [loadOrders]);
+
+  useEffect(() => {
+    if (!cancelTargetOrder && !returnTargetOrder) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setCancelTargetOrder(null);
+        setReturnTargetOrder(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [cancelTargetOrder, returnTargetOrder]);
+
+  const handleConfirmCancel = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!cancelTargetOrder) return;
+    setActionError(null);
+    setActionSuccess(null);
+    setIsActionSubmitting(true);
+    try {
+      await cancelCustomerOrder(
+        cancelTargetOrder.id,
+        cancelReason.trim(),
+        cancelTargetOrder.guestAccessToken
+      );
+      setActionSuccess(`Order ${cancelTargetOrder.id} has been cancelled.`);
+      setCancelTargetOrder(null);
+      setCancelReason("");
+      await loadOrders();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Unable to cancel order.");
+    } finally {
+      setIsActionSubmitting(false);
+    }
+  };
+
+  const handleConfirmReturn = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!returnTargetOrder) return;
+    setActionError(null);
+    setActionSuccess(null);
+    setIsActionSubmitting(true);
+    try {
+      await requestOrderReturn(
+        returnTargetOrder.id,
+        returnReason.trim(),
+        returnTargetOrder.guestAccessToken
+      );
+      setActionSuccess(`Return request submitted for order ${returnTargetOrder.id}.`);
+      setReturnTargetOrder(null);
+      setReturnReason("");
+      await loadOrders();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Unable to submit return request.");
+    } finally {
+      setIsActionSubmitting(false);
+    }
+  };
 
   const handleResumeKhqr = async (order: Order) => {
     if (!order.backendId) {
@@ -319,7 +389,7 @@ export default function OrderHistoryTab() {
                   </span>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2.5">
+                    <div className="flex flex-wrap items-center gap-2.5">
                   {order.customer?.paymentMethod === "khqr" &&
                     (order.paymentStatus || "").toUpperCase() !== "PAID" &&
                     (order.paymentStatus || "").toUpperCase() !== "REFUNDED" &&
@@ -334,6 +404,36 @@ export default function OrderHistoryTab() {
                         {resumingOrderId === order.id ? "Loading QR..." : "Resume KHQR Payment"}
                       </button>
                     )}
+
+                  {["pending", "confirmed", "processing"].includes(
+                    (order.status || "").toLowerCase()
+                  ) && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionError(null);
+                        setCancelReason("");
+                        setCancelTargetOrder(order);
+                      }}
+                      className="border border-ctrl-red/40 bg-paper text-ctrl-red px-3 py-1.5 text-xs font-medium hover:bg-ctrl-red/10 transition-colors cursor-pointer"
+                    >
+                      Cancel Order
+                    </button>
+                  )}
+
+                  {(order.status || "").toLowerCase() === "delivered" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionError(null);
+                        setReturnReason("");
+                        setReturnTargetOrder(order);
+                      }}
+                      className="border border-border-strong bg-paper text-ink px-3 py-1.5 text-xs font-medium hover:border-ink transition-colors cursor-pointer"
+                    >
+                      Request Return
+                    </button>
+                  )}
 
                   <Link
                     href={`/tracking/${order.trackingNumber || order.id}`}
@@ -365,6 +465,117 @@ export default function OrderHistoryTab() {
       {khqrError && (
         <div role="alert" className="border border-ctrl-red/40 bg-ctrl-red/10 px-4 py-3 text-xs text-ctrl-red">
           {khqrError}
+        </div>
+      )}
+
+      {actionError && (
+        <div role="alert" className="border border-ctrl-red/40 bg-ctrl-red/10 px-4 py-3 text-xs text-ctrl-red">
+          {actionError}
+        </div>
+      )}
+
+      {actionSuccess && (
+        <div role="status" className="border border-sage/40 bg-sage/10 px-4 py-3 text-xs text-sage font-medium">
+          {actionSuccess}
+        </div>
+      )}
+
+      {cancelTargetOrder && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
+        >
+          <div className="w-full max-w-md border border-border bg-paper p-6 shadow-xl space-y-4">
+            <h2 id="cancel-modal-title" className="font-heading text-base font-semibold text-ink">
+              Cancel Order {cancelTargetOrder.id}
+            </h2>
+            <p className="text-xs text-ink-soft">
+              Cancelling this order releases reserved inventory and initiates a refund if paid.
+            </p>
+            <form onSubmit={handleConfirmCancel} className="space-y-4">
+              <div>
+                <label htmlFor="cancel-reason" className="block text-[11px] font-semibold uppercase tracking-wider text-ink-soft mb-1">
+                  Cancellation Reason
+                </label>
+                <input
+                  id="cancel-reason"
+                  type="text"
+                  value={cancelReason}
+                  onChange={(e) => setCancelReason(e.target.value)}
+                  placeholder="Optional reason for cancellation"
+                  className="w-full border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-ink focus:outline-hidden"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setCancelTargetOrder(null)}
+                  className="border border-border bg-paper px-3.5 py-2 text-xs text-ink hover:border-ink cursor-pointer"
+                >
+                  Keep Order
+                </button>
+                <button
+                  type="submit"
+                  disabled={isActionSubmitting}
+                  className="bg-ctrl-red text-paper px-4 py-2 text-xs font-semibold hover:opacity-90 cursor-pointer disabled:opacity-50"
+                >
+                  {isActionSubmitting ? "Cancelling..." : "Confirm Cancellation"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {returnTargetOrder && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="return-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4"
+        >
+          <div className="w-full max-w-md border border-border bg-paper p-6 shadow-xl space-y-4">
+            <h2 id="return-modal-title" className="font-heading text-base font-semibold text-ink">
+              Request Return for {returnTargetOrder.id}
+            </h2>
+            <p className="text-xs text-ink-soft">
+              Submit your return or exchange reason within 7 days of Cambodia delivery.
+            </p>
+            <form onSubmit={handleConfirmReturn} className="space-y-4">
+              <div>
+                <label htmlFor="return-reason" className="block text-[11px] font-semibold uppercase tracking-wider text-ink-soft mb-1">
+                  Return Reason
+                </label>
+                <textarea
+                  id="return-reason"
+                  required
+                  rows={3}
+                  value={returnReason}
+                  onChange={(e) => setReturnReason(e.target.value)}
+                  placeholder="Describe sizing issue or item concern..."
+                  className="w-full border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-ink focus:outline-hidden"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReturnTargetOrder(null)}
+                  className="border border-border bg-paper px-3.5 py-2 text-xs text-ink hover:border-ink cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isActionSubmitting}
+                  className="bg-ink text-paper px-4 py-2 text-xs font-semibold hover:bg-charcoal cursor-pointer disabled:opacity-50"
+                >
+                  {isActionSubmitting ? "Submitting..." : "Submit Return Request"}
+                </button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
 
