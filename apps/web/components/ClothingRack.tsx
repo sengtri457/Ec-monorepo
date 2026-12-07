@@ -219,8 +219,8 @@ export default function ClothingRack({ products }: ClothingRackProps) {
       {/* Refined Minimalist Atelier Header */}
       <div className="flex flex-col items-center text-center px-4 relative z-10 max-w-2xl mx-auto">
         {/* Dynamic Capsule Badge */}
-        <span className="text-[10px] font-semibold tracking-widest uppercase text-terracotta bg-terracotta/5 border border-terracotta/20 px-3 py-1 rounded-full mb-2 inline-flex items-center gap-1.5 transition-all duration-300">
-          <span className="h-1.5 w-1.5 rounded-full bg-terracotta animate-pulse" />
+        <span className="text-[10px] font-semibold tracking-widest uppercase text-terracotta-dark bg-terracotta/5 border border-terracotta/25 px-3 py-1 rounded-full mb-2 inline-flex items-center gap-1.5 transition-all duration-300">
+          <span className="h-1.5 w-1.5 rounded-full bg-terracotta-dark animate-pulse" />
           {currentCapsule.badge}
         </span>
 
@@ -234,9 +234,9 @@ export default function ClothingRack({ products }: ClothingRackProps) {
           {currentCapsule.subtitle}
         </p>
 
-        {/* Capsule Navigation Tabs (ScrollSpy Synced) */}
+        {/* Capsule Filter Controls (ScrollSpy Synced) */}
         <div
-          role="tablist"
+          role="group"
           aria-label="Collection capsules"
           className="mt-6 inline-flex max-w-[calc(100vw-2rem)] items-center gap-1.5 sm:gap-2.5 p-1 sm:p-1.5 rounded-full border border-border/80 bg-paper/90 backdrop-blur-xs shadow-xs overflow-x-auto scrollbar-none"
         >
@@ -245,9 +245,8 @@ export default function ClothingRack({ products }: ClothingRackProps) {
             return (
               <button
                 key={capsule.id}
-                role="tab"
                 type="button"
-                aria-selected={isActive}
+                aria-pressed={isActive}
                 onClick={() => handleTabClick(capsule.id)}
                 className={`group relative flex items-center gap-1.5 sm:gap-2 rounded-full px-3.5 sm:px-4.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-medium tracking-wider whitespace-nowrap transition-all duration-200 cursor-pointer select-none ${
                   isActive
@@ -256,14 +255,14 @@ export default function ClothingRack({ products }: ClothingRackProps) {
                 }`}
               >
                 {isActive && (
-                  <span className="h-1.5 w-1.5 rounded-full bg-terracotta shrink-0 animate-pulse" />
+                  <span className="h-1.5 w-1.5 rounded-full bg-terracotta-light shrink-0 animate-pulse" />
                 )}
                 <span className={isActive ? "text-[#ffffff]" : ""}>
                   {capsule.name}
                 </span>
                 <span
                   className={`text-[10px] ${
-                    isActive ? "text-white/70" : "text-ink-soft/70"
+                    isActive ? "text-white/85" : "text-ink-soft"
                   }`}
                 >
                   ({capsule.productIds?.length ?? 4})
@@ -423,7 +422,7 @@ export default function ClothingRack({ products }: ClothingRackProps) {
       </div>
 
       {/* Atmospheric Footer Hints */}
-      <footer className="flex flex-col items-center justify-center pb-2 pt-2 gap-2 relative z-10">
+      <div className="flex flex-col items-center justify-center pb-2 pt-2 gap-2 relative z-10">
         <div className="inline-flex items-center gap-2 rounded-full border border-border bg-paper/90 px-3.5 py-1 shadow-xs text-[11px] text-ink-soft">
           <span>&larr; Drag or swipe rail to explore pieces &rarr;</span>
         </div>
@@ -437,7 +436,7 @@ export default function ClothingRack({ products }: ClothingRackProps) {
             &rarr;
           </span>
         </Link>
-      </footer>
+      </div>
     </section>
   );
 }

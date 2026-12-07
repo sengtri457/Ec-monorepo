@@ -129,5 +129,5 @@
 | Task 127 | Perf & A11y: Convert `Footer` to React Server Component & Fix Dark-Surface Contrast | Complete |
 | Task 128 | Perf & A11y: Code-Split `Header` Overlays, Remove Logo `priority` & Label Primary `<nav>` | Complete |
 | Task 129 | LCP & SEO: Tune Hero `fetchPriority`, Trim `next.config.ts` `srcSet` Widths & Clean `robots.ts` | Complete |
-| Task 130 | A11y 100: Fix `ClothingRack` Capsule ARIA (`group`/`aria-pressed`), Contrast & Nested `<footer>` | Pending |
-| Task 131 | Final Verification: Bundle Audit (`layout-*.js` & HTML KB), Tests, Build & Production `next start` Check | Pending |
+| Task 130 | A11y 100: Fix `ClothingRack` Capsule ARIA (`group`/`aria-pressed`), Contrast & Nested `<footer>` | Complete |
+| Task 131 | Final Verification: Bundle Audit (`layout-*.js` & HTML KB), Tests, Build & Production `next start` Check | In Progress |
