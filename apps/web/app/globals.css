@@ -10,6 +10,7 @@
 
   --accent-terracotta: #a35c49;
   --accent-terracotta-dark: #8c4e3e;
+  --accent-terracotta-on-dark: #e59985;
   --sage-forest: #2b5b3c;
   --rose-tint: #f9b8b8;
   --status-error: #e74c3c;
@@ -49,6 +50,7 @@
   --color-placeholder: var(--placeholder);
   --color-terracotta: var(--accent-terracotta);
   --color-terracotta-dark: var(--accent-terracotta-dark);
+  --color-terracotta-light: var(--accent-terracotta-on-dark);
   --color-sage: var(--sage-forest);
   --color-rose-tint: var(--rose-tint);
   --color-error: var(--status-error);
