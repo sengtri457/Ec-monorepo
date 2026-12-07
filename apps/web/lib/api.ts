@@ -574,14 +574,20 @@ export async function fetchOrderDetail(
 }
 
 export async function fetchDeliveryTracking(
-  trackingNumber: string
+  trackingNumber: string,
+  riderToken?: string
 ): Promise<DeliveryShipment | null> {
   try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (riderToken) {
+      headers["X-Rider-Token"] = riderToken;
+    }
+    const qs = riderToken ? `?token=${encodeURIComponent(riderToken)}` : "";
     const res = await fetch(
-      `${getApiBase()}/orders/tracking/${encodeURIComponent(trackingNumber)}/`,
+      `${getApiBase()}/orders/tracking/${encodeURIComponent(trackingNumber)}/${qs}`,
       {
         cache: "no-store",
-        headers: { "Content-Type": "application/json" },
+        headers,
       }
     );
     if (!res.ok) {
@@ -614,6 +620,9 @@ export async function fetchDeliveryTracking(
       estimatedDeliveryAt: data.estimated_delivery_at,
       dispatchedAt: data.dispatched_at,
       deliveredAt: data.delivered_at,
+      deliveryOtp: data.delivery_otp,
+      proofPhotoUrl: data.proof_photo_url,
+      failureReason: data.failure_reason,
       timeline: (data.timeline || []).map((ev: DjangoTimelineEventResponse) => ({
         id: ev.id,
         status: ev.status,
@@ -652,6 +661,87 @@ export async function updateRiderLocation(
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+export async function updateRiderStatus(
+  trackingNumber: string,
+  payload: {
+    status: "PICKED_UP" | "OUT_FOR_DELIVERY" | "DELIVERED" | "FAILED_ATTEMPT";
+    delivery_otp?: string;
+    proof_photo_url?: string;
+    failure_reason?: string;
+    notes?: string;
+  },
+  riderToken?: string
+): Promise<{ ok: boolean; error?: string; shipment?: DeliveryShipment }> {
+  try {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (riderToken) {
+      headers["X-Rider-Token"] = riderToken;
+    }
+    const res = await fetch(
+      `${getApiBase()}/orders/tracking/${encodeURIComponent(trackingNumber)}/status/`,
+      {
+        method: "PATCH",
+        headers,
+        body: JSON.stringify(payload),
+      }
+    );
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      return {
+        ok: false,
+        error: data?.error?.message || data?.detail || "Unable to update delivery status.",
+      };
+    }
+    return {
+      ok: true,
+      shipment: data
+        ? {
+            id: data.id,
+            orderNumber: data.order_number,
+            trackingNumber: data.tracking_number,
+            courierName: data.courier_name,
+            courierPhone: data.courier_phone,
+            driverName: data.driver_name,
+            driverPhone: data.driver_phone,
+            vehicleInfo: data.vehicle_info,
+            status: data.status,
+            shippingMethodCode: data.shipping_method_code,
+            destinationCity: data.destination_city,
+            destinationAddress: data.destination_address,
+            recipientName: data.recipient_name,
+            recipientPhone: data.recipient_phone,
+            originLat: parseFloat(data.origin_lat || "11.5761"),
+            originLng: parseFloat(data.origin_lng || "104.8988"),
+            destLat: parseFloat(data.dest_lat || "11.5564"),
+            destLng: parseFloat(data.dest_lng || "104.9282"),
+            currentLat: data.current_lat ? parseFloat(data.current_lat) : undefined,
+            currentLng: data.current_lng ? parseFloat(data.current_lng) : undefined,
+            heading: data.heading,
+            speed: data.speed,
+            estimatedDeliveryAt: data.estimated_delivery_at,
+            dispatchedAt: data.dispatched_at,
+            deliveredAt: data.delivered_at,
+            deliveryOtp: data.delivery_otp,
+            proofPhotoUrl: data.proof_photo_url,
+            failureReason: data.failure_reason,
+            timeline: (data.timeline || []).map((ev: DjangoTimelineEventResponse) => ({
+              id: ev.id,
+              status: ev.status,
+              title: ev.title,
+              description: ev.description,
+              location: ev.location,
+              occurred_at: ev.occurred_at,
+            })),
+            createdAt: data.created_at,
+            updatedAt: data.updated_at,
+          }
+        : undefined,
+    };
+  } catch {
+    return { ok: false, error: "Network error communicating with order service." };
   }
 }
 

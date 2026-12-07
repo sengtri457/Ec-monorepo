@@ -11,6 +11,7 @@ from apps.orders.views import (
     PublicDeliveryTrackingView,
     OrderDetailDeliveryView,
     RiderLocationUpdateView,
+    RiderStatusUpdateView,
     InternalShipmentStatusUpdateView,
     AdminOrderListView,
     AdminOrderDetailView,
@@ -31,6 +32,7 @@ urlpatterns = [
     path('api/v1/orders/', OrderListView.as_view(), name='order-list'),
     path('api/v1/orders/tracking/<str:tracking_number>/', PublicDeliveryTrackingView.as_view(), name='public-delivery-tracking'),
     path('api/v1/orders/tracking/<str:tracking_number>/location/', RiderLocationUpdateView.as_view(), name='rider-location-update'),
+    path('api/v1/orders/tracking/<str:tracking_number>/status/', RiderStatusUpdateView.as_view(), name='rider-status-update'),
     path('api/v1/orders/<str:order_number>/', OrderDetailView.as_view(), name='order-detail'),
     path('api/v1/orders/<str:order_number>/delivery/', OrderDetailDeliveryView.as_view(), name='order-detail-delivery'),
 

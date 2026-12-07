@@ -133,6 +133,9 @@ class DeliveryShipmentSerializer(serializers.ModelSerializer):
             'estimated_delivery_at',
             'dispatched_at',
             'delivered_at',
+            'delivery_otp',
+            'proof_photo_url',
+            'failure_reason',
             'timeline',
             'created_at',
             'updated_at',
@@ -175,6 +178,9 @@ class PublicDeliveryShipmentSerializer(serializers.ModelSerializer):
             'estimated_delivery_at',
             'dispatched_at',
             'delivered_at',
+            'delivery_otp',
+            'proof_photo_url',
+            'failure_reason',
             'timeline',
             'created_at',
             'updated_at',
@@ -186,6 +192,16 @@ class RiderLocationUpdateSerializer(serializers.Serializer):
     longitude = serializers.FloatField(min_value=-180.0, max_value=180.0)
     heading = serializers.FloatField(required=False, allow_null=True, min_value=0.0, max_value=360.0)
     speed = serializers.FloatField(required=False, allow_null=True, min_value=0.0, max_value=300.0)
+
+
+class RiderStatusUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=('PICKED_UP', 'OUT_FOR_DELIVERY', 'DELIVERED', 'FAILED_ATTEMPT')
+    )
+    delivery_otp = serializers.CharField(required=False, allow_blank=True, max_length=10)
+    proof_photo_url = serializers.CharField(required=False, allow_blank=True, max_length=500)
+    failure_reason = serializers.CharField(required=False, allow_blank=True, max_length=255)
+    notes = serializers.CharField(required=False, allow_blank=True, max_length=500)
 
 class AdminOrderListSerializer(serializers.ModelSerializer):
     items_count = serializers.IntegerField(source='items.count', read_only=True)

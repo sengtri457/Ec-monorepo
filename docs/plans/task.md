@@ -98,8 +98,8 @@
 | Task 96 | Wave 1: Define `forest` Token, Unlock Guest Checkout, Prevent Duplicate KHQR Orders & Harden `KhqrModal` | Complete |
 | Task 97 | Wave 1: Fix `apps/web` Order History, Invoice Status, JWT Refresh & Antislop Hard Gate Cleanup | Complete |
 | Task 98 | Wave 1: Fix `apps/admin` Payment Filters, Inventory Pagination/Search, Real Sales Chart & Header Search | Complete |
-| Task 99 | Wave 1: Fix Rider Portal Crash & Add Token-Authorized Delivery Completion + POD OTP | In Progress |
-| Task 100 | Wave 2: `user-service` Real Change Password & Forgot/Reset Password Token Flow | Pending |
+| Task 99 | Wave 1: Fix Rider Portal Crash & Add Token-Authorized Delivery Completion + POD OTP | Complete |
+| Task 100 | Wave 2: `user-service` Real Change Password & Forgot/Reset Password Token Flow | In Progress |
 | Task 101 | Wave 2: `payment-service` Internal Refund API & `order-service` Refund Client | Pending |
 | Task 102 | Wave 2: `order-service` Customer Self-Cancel & Returns/RMA Workflow | Pending |
 | Task 103 | Wave 2: `order-service` Persistent `Courier` Dispatch APIs & Transactional `OrderOutboxEvent` Worker | Pending |

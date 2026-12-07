@@ -8,6 +8,10 @@ from apps.core.models import TimeStampedModel, UUIDModel
 def generate_order_token():
     return secrets.token_urlsafe(32)
 
+
+def generate_delivery_otp():
+    return str(secrets.randbelow(900000) + 100000)
+
 class ShippingMethod(TimeStampedModel):
     code = models.CharField(max_length=40, unique=True)
     name = models.CharField(max_length=150)
@@ -233,6 +237,9 @@ class DeliveryShipment(TimeStampedModel, UUIDModel):
     estimated_delivery_at = models.DateTimeField(null=True, blank=True)
     dispatched_at = models.DateTimeField(null=True, blank=True)
     delivered_at = models.DateTimeField(null=True, blank=True)
+    delivery_otp = models.CharField(max_length=10, blank=True)
+    proof_photo_url = models.CharField(max_length=500, blank=True)
+    failure_reason = models.CharField(max_length=255, blank=True)
 
     class Meta:
         verbose_name = 'Delivery Shipment'
@@ -242,6 +249,8 @@ class DeliveryShipment(TimeStampedModel, UUIDModel):
     def save(self, *args, **kwargs):
         if not self.rider_token:
             self.rider_token = generate_order_token()
+        if not self.delivery_otp:
+            self.delivery_otp = generate_delivery_otp()
         super().save(*args, **kwargs)
 
     def __str__(self):

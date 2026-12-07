@@ -201,6 +201,9 @@ export type DeliveryShipment = {
   estimatedDeliveryAt?: string;
   dispatchedAt?: string;
   deliveredAt?: string;
+  deliveryOtp?: string;
+  proofPhotoUrl?: string;
+  failureReason?: string;
   timeline: DeliveryTimelineEvent[];
   createdAt: string;
   updatedAt: string;

@@ -3,7 +3,7 @@
 import { useEffect, useState, useRef, useCallback, use } from "react";
 import Link from "next/link";
 import { DeliveryShipment } from "@/types";
-import { fetchDeliveryTracking, updateRiderLocation } from "@/lib/api";
+import { fetchDeliveryTracking, updateRiderLocation, updateRiderStatus } from "@/lib/api";
 
 interface RiderTrackingProps {
   params: Promise<{ trackingNumber: string }>;
@@ -27,10 +27,21 @@ export default function RiderTrackingPage({ params }: RiderTrackingProps) {
 
   const [lastUpdate, setLastUpdate] = useState<string | null>(null);
   const [updateCount, setUpdateCount] = useState(0);
+  const [deliveryOtp, setDeliveryOtp] = useState("");
+  const [proofPhotoUrl, setProofPhotoUrl] = useState("");
+  const [failureReason, setFailureReason] = useState("");
+  const [podError, setPodError] = useState<string | null>(null);
+  const [podSuccess, setPodSuccess] = useState<string | null>(null);
+  const [isSubmittingPod, setIsSubmittingPod] = useState(false);
 
   const watchRef = useRef<number | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const positionRef = useRef(position);
+
+  const getRiderToken = () =>
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("token") || undefined
+      : undefined;
 
   useEffect(() => {
     positionRef.current = position;
@@ -41,7 +52,8 @@ export default function RiderTrackingPage({ params }: RiderTrackingProps) {
     let isMounted = true;
     async function init() {
       try {
-        const data = await fetchDeliveryTracking(trackingNumber);
+        const riderToken = getRiderToken();
+        const data = await fetchDeliveryTracking(trackingNumber, riderToken);
         if (data && isMounted) {
           setShipment(data);
           if (data.currentLat && data.currentLng) {
@@ -149,6 +161,50 @@ export default function RiderTrackingPage({ params }: RiderTrackingProps) {
     };
   }, [stopTracking]);
 
+  const handleCompleteDelivery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPodError(null);
+    setPodSuccess(null);
+    setIsSubmittingPod(true);
+    const res = await updateRiderStatus(
+      trackingNumber,
+      {
+        status: "DELIVERED",
+        delivery_otp: deliveryOtp.trim() || undefined,
+        proof_photo_url: proofPhotoUrl.trim() || undefined,
+      },
+      getRiderToken()
+    );
+    setIsSubmittingPod(false);
+    if (!res.ok) {
+      setPodError(res.error || "Unable to complete delivery.");
+      return;
+    }
+    if (res.shipment) setShipment(res.shipment);
+    setPodSuccess("Delivery marked COMPLETED and synced to order.");
+  };
+
+  const handleFailedAttempt = async () => {
+    setPodError(null);
+    setPodSuccess(null);
+    setIsSubmittingPod(true);
+    const res = await updateRiderStatus(
+      trackingNumber,
+      {
+        status: "FAILED_ATTEMPT",
+        failure_reason: failureReason.trim(),
+      },
+      getRiderToken()
+    );
+    setIsSubmittingPod(false);
+    if (!res.ok) {
+      setPodError(res.error || "Unable to log failed delivery attempt.");
+      return;
+    }
+    if (res.shipment) setShipment(res.shipment);
+    setPodSuccess("Failed delivery attempt recorded.");
+  };
+
   if (isLoading) {
     return (
       <div className="flex min-h-[50vh] items-center justify-center p-4">
@@ -193,14 +249,20 @@ export default function RiderTrackingPage({ params }: RiderTrackingProps) {
             {shipment.destinationAddress || shipment.destinationCity}
           </p>
         </div>
-        <div className="pt-2 border-t border-border flex items-center justify-between">
-          <a
-            href={`tel:${shipment.recipientPhone.replace(/\s+/g, "")}`}
-            className="type-label inline-flex items-center gap-1.5 bg-forest text-white px-4 py-2 text-xs uppercase tracking-wider font-semibold rounded-sm shadow-xs"
-          >
-            <span>📞 Call Recipient ({shipment.recipientPhone})</span>
-          </a>
-        </div>
+        {shipment.recipientPhone ? (
+          <div className="pt-2 border-t border-border flex items-center justify-between">
+            <a
+              href={`tel:${shipment.recipientPhone.replace(/\s+/g, "")}`}
+              className="type-label inline-flex items-center gap-1.5 bg-sage text-paper hover:opacity-90 px-4 py-2 text-xs uppercase tracking-wider font-semibold rounded-sm shadow-xs transition-opacity"
+            >
+              <span>📞 Call Recipient ({shipment.recipientPhone})</span>
+            </a>
+          </div>
+        ) : (
+          <p className="pt-2 border-t border-border text-xs text-ink-soft">
+            Open with your dispatched rider link token to view customer phone contact.
+          </p>
+        )}
       </div>
 
       {/* GPS Streaming Control Card */}
@@ -276,6 +338,88 @@ export default function RiderTrackingPage({ params }: RiderTrackingProps) {
               Pause GPS Streaming
             </button>
           )}
+        </div>
+      </div>
+
+      {/* Proof of Delivery & Handoff Status Card */}
+      <div className="mt-4 border border-border bg-paper p-5 space-y-4">
+        <div className="flex items-center justify-between">
+          <span className="type-label text-xs uppercase tracking-wider font-semibold text-ink">
+            Delivery Verification (POD)
+          </span>
+          <span className="text-[11px] font-semibold uppercase text-ink-soft">
+            {shipment.status.replace(/_/g, " ")}
+          </span>
+        </div>
+
+        {podError && (
+          <div role="alert" className="text-xs text-ctrl-red bg-ctrl-red/10 p-2.5 rounded">
+            {podError}
+          </div>
+        )}
+        {podSuccess && (
+          <div role="status" className="text-xs text-sage bg-sage/10 p-2.5 rounded font-semibold">
+            {podSuccess}
+          </div>
+        )}
+
+        <form onSubmit={handleCompleteDelivery} className="space-y-3">
+          <div>
+            <label htmlFor="delivery-otp" className="block text-[11px] uppercase tracking-wider text-ink-soft mb-1">
+              Customer Delivery OTP (6-digit)
+            </label>
+            <input
+              id="delivery-otp"
+              type="text"
+              inputMode="numeric"
+              value={deliveryOtp}
+              onChange={(e) => setDeliveryOtp(e.target.value)}
+              placeholder="e.g. 482910"
+              className="w-full border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-ink focus:outline-hidden"
+            />
+          </div>
+          <div>
+            <label htmlFor="proof-photo-url" className="block text-[11px] uppercase tracking-wider text-ink-soft mb-1">
+              Or Proof Photo URL
+            </label>
+            <input
+              id="proof-photo-url"
+              type="url"
+              value={proofPhotoUrl}
+              onChange={(e) => setProofPhotoUrl(e.target.value)}
+              placeholder="https://..."
+              className="w-full border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-ink focus:outline-hidden"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={isSubmittingPod}
+            className="type-label w-full bg-sage px-4 py-3 text-xs uppercase tracking-widest text-paper hover:opacity-90 transition-opacity font-bold cursor-pointer disabled:opacity-50"
+          >
+            Complete Delivery (OTP / Photo URL)
+          </button>
+        </form>
+
+        <div className="pt-3 border-t border-border space-y-2">
+          <label htmlFor="failure-reason" className="block text-[11px] uppercase tracking-wider text-ink-soft">
+            Failed Attempt Reason
+          </label>
+          <input
+            id="failure-reason"
+            type="text"
+            value={failureReason}
+            onChange={(e) => setFailureReason(e.target.value)}
+            placeholder="Customer unavailable / phone unreachable"
+            className="w-full border border-border bg-canvas px-3 py-2 text-xs text-ink focus:border-ink focus:outline-hidden"
+          />
+          <button
+            type="button"
+            disabled={isSubmittingPod}
+            onClick={handleFailedAttempt}
+            className="type-label w-full border border-ctrl-red bg-paper px-4 py-2.5 text-xs uppercase tracking-widest text-ctrl-red hover:bg-ctrl-red/10 transition-colors font-semibold cursor-pointer disabled:opacity-50"
+          >
+            Report Failed Attempt
+          </button>
         </div>
       </div>
 

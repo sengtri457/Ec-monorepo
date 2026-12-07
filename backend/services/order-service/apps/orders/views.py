@@ -8,7 +8,7 @@ from rest_framework import status, generics, permissions
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from django.db import connection
+from django.db import connection, transaction
 from django.utils import timezone
 from apps.orders.models import (
     Order,
@@ -26,6 +26,7 @@ from apps.orders.serializers import (
     AdminDeliveryShipmentSerializer,
     PublicDeliveryShipmentSerializer,
     RiderLocationUpdateSerializer,
+    RiderStatusUpdateSerializer,
     AdminOrderListSerializer,
     AdminOrderDetailSerializer,
 )
@@ -364,23 +365,27 @@ class InternalOrderExtendReservationView(APIView):
             status=status.HTTP_200_OK,
         )
 
+def _is_rider_or_admin_authorized(request, view, shipment: DeliveryShipment) -> bool:
+    received_rider_token = (
+        request.headers.get('X-Rider-Token')
+        or request.query_params.get('token')
+        or ''
+    )
+    if shipment.rider_token and received_rider_token and hmac.compare_digest(
+        received_rider_token, shipment.rider_token
+    ):
+        return True
+    try:
+        return IsAdminOrStaffUser().has_permission(request, view)
+    except (PermissionDenied, AuthenticationFailed):
+        return False
+
+
 class PublicDeliveryTrackingView(APIView):
     permission_classes = [permissions.AllowAny]
 
     def _is_rider_or_admin(self, request, shipment: DeliveryShipment) -> bool:
-        rider_token = (
-            request.headers.get('X-Rider-Token')
-            or request.query_params.get('token')
-            or ''
-        )
-        if shipment.rider_token and rider_token and hmac.compare_digest(
-            rider_token, shipment.rider_token
-        ):
-            return True
-        try:
-            return IsAdminOrStaffUser().has_permission(request, self)
-        except (PermissionDenied, AuthenticationFailed):
-            return False
+        return _is_rider_or_admin_authorized(request, self, shipment)
 
     def get(self, request, tracking_number):
         query_val = tracking_number.strip()
@@ -432,22 +437,6 @@ class OrderDetailDeliveryView(APIView):
 class RiderLocationUpdateView(APIView):
     permission_classes = [permissions.AllowAny]
 
-    def _is_authorized(self, request, shipment: DeliveryShipment) -> bool:
-        received_rider_token = (
-            request.headers.get('X-Rider-Token')
-            or request.query_params.get('token')
-            or ''
-        )
-        if shipment.rider_token and received_rider_token and hmac.compare_digest(
-            received_rider_token, shipment.rider_token
-        ):
-            return True
-
-        try:
-            return IsAdminOrStaffUser().has_permission(request, self)
-        except (PermissionDenied, AuthenticationFailed):
-            return False
-
     def patch(self, request, tracking_number):
         try:
             shipment = DeliveryShipment.objects.get(tracking_number__iexact=tracking_number.strip())
@@ -457,7 +446,7 @@ class RiderLocationUpdateView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        if not self._is_authorized(request, shipment):
+        if not _is_rider_or_admin_authorized(request, self, shipment):
             raise PermissionDenied("Valid X-Rider-Token or administrator credentials required.")
 
         serializer = RiderLocationUpdateSerializer(data=request.data)
@@ -486,6 +475,124 @@ class RiderLocationUpdateView(APIView):
 
         shipment.save(update_fields=['current_lat', 'current_lng', 'heading', 'speed', 'status', 'updated_at'])
         return Response(PublicDeliveryShipmentSerializer(shipment).data, status=status.HTTP_200_OK)
+
+
+class RiderStatusUpdateView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def patch(self, request, tracking_number):
+        try:
+            shipment = DeliveryShipment.objects.select_related('order').get(
+                tracking_number__iexact=tracking_number.strip()
+            )
+        except DeliveryShipment.DoesNotExist:
+            return Response(
+                {"error": {"code": "NOT_FOUND", "message": "Shipment not found."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if not _is_rider_or_admin_authorized(request, self, shipment):
+            raise PermissionDenied("Valid X-Rider-Token or administrator credentials required.")
+
+        serializer = RiderStatusUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated = serializer.validated_data
+
+        new_status = validated['status']
+        delivery_otp = (validated.get('delivery_otp') or '').strip()
+        proof_photo_url = (validated.get('proof_photo_url') or '').strip()
+        failure_reason = (validated.get('failure_reason') or '').strip()
+        notes = (validated.get('notes') or '').strip()
+        now = timezone.now()
+
+        if new_status == 'DELIVERED':
+            otp_valid = (
+                bool(delivery_otp)
+                and bool(shipment.delivery_otp)
+                and hmac.compare_digest(delivery_otp, shipment.delivery_otp)
+            )
+            photo_valid = proof_photo_url.startswith(('http://', 'https://', '/'))
+            if not (otp_valid or photo_valid):
+                return Response(
+                    {
+                        "error": {
+                            "code": "POD_REQUIRED",
+                            "message": "Valid 6-digit delivery OTP or proof photo URL is required to complete delivery.",
+                        }
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        elif new_status == 'FAILED_ATTEMPT' and not failure_reason:
+            return Response(
+                {
+                    "error": {
+                        "code": "FAILURE_REASON_REQUIRED",
+                        "message": "Failure reason is required when reporting a failed delivery attempt.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        with transaction.atomic():
+            shipment.status = new_status
+            update_fields = ['status', 'updated_at']
+            if new_status in ('PICKED_UP', 'OUT_FOR_DELIVERY') and not shipment.dispatched_at:
+                shipment.dispatched_at = now
+                update_fields.append('dispatched_at')
+            if new_status == 'DELIVERED':
+                shipment.delivered_at = now
+                update_fields.append('delivered_at')
+                if proof_photo_url:
+                    shipment.proof_photo_url = proof_photo_url
+                    update_fields.append('proof_photo_url')
+            elif new_status == 'FAILED_ATTEMPT':
+                shipment.failure_reason = failure_reason
+                update_fields.append('failure_reason')
+
+            shipment.save(update_fields=update_fields)
+
+            order = shipment.order
+            prev_order_status = order.status
+            if new_status == 'DELIVERED' and order.status != 'DELIVERED':
+                order.status = 'DELIVERED'
+                order.save(update_fields=['status', 'updated_at'])
+                OrderStatusHistory.objects.create(
+                    order=order,
+                    from_status=prev_order_status,
+                    to_status='DELIVERED',
+                    notes=notes or 'Completed by courier via POD verification.',
+                )
+            elif new_status == 'OUT_FOR_DELIVERY' and order.status in ('CONFIRMED', 'PROCESSING'):
+                order.status = 'SHIPPED'
+                order.save(update_fields=['status', 'updated_at'])
+                OrderStatusHistory.objects.create(
+                    order=order,
+                    from_status=prev_order_status,
+                    to_status='SHIPPED',
+                    notes=notes or 'Marked out for delivery by courier.',
+                )
+
+            title_map = {
+                'PICKED_UP': 'Picked Up by Courier',
+                'OUT_FOR_DELIVERY': 'Out for Delivery',
+                'DELIVERED': 'Delivered to Customer',
+                'FAILED_ATTEMPT': 'Delivery Attempt Failed',
+            }
+            desc = (
+                failure_reason
+                if new_status == 'FAILED_ATTEMPT'
+                else (notes or f'Courier updated status to {new_status}.')
+            )
+            DeliveryTimelineEvent.objects.create(
+                shipment=shipment,
+                status=new_status,
+                title=title_map[new_status],
+                description=desc,
+                location=shipment.destination_city,
+                occurred_at=now,
+            )
+
+        return Response(DeliveryShipmentSerializer(shipment).data, status=status.HTTP_200_OK)
 
 class InternalShipmentStatusUpdateView(APIView):
     permission_classes = [IsInternalService]
