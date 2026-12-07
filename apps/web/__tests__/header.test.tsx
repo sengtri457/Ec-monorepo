@@ -29,7 +29,7 @@ vi.mock("next/image", () => ({
     src: string;
     alt: string;
     priority?: boolean;
-    fetchPriority?: string;
+    fetchPriority?: "auto" | "high" | "low";
     fill?: boolean;
     [key: string]: unknown;
   }) => {
