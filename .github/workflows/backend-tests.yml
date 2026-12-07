@@ -7,8 +7,31 @@ on:
     branches: [ development, main ]
 
 jobs:
+  test-py-common:
+    name: Run Shared py-common Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Dependencies
+        working-directory: packages/py-common
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e . pytest
+
+      - name: Run Pytest
+        working-directory: packages/py-common
+        run: pytest --tb=short
+
   test-services:
-    name: Run Unit & API Tests
+    name: Run Unit & API Tests (${{ matrix.service }})
     runs-on: ubuntu-latest
 
     strategy:
@@ -52,4 +75,62 @@ jobs:
       - name: Run Pytest
         working-directory: backend/${{ matrix.service }}
         run: |
+          pytest --tb=short
+
+  postgres-integration-smoke:
+    name: PostgreSQL 16 Integration Smoke (${{ matrix.service }})
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres_ci_password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U postgres"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - product-service
+          - order-service
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: 'backend/services/*/requirements.txt'
+
+      - name: Install Dependencies
+        working-directory: backend/services/${{ matrix.service }}
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest pytest-django
+
+      - name: Provision Service Database & Run Postgres Tests
+        working-directory: backend/services/${{ matrix.service }}
+        env:
+          USE_POSTGRES_IN_TESTS: "True"
+          DB_ENGINE: django.db.backends.postgresql
+          DB_HOST: 127.0.0.1
+          DB_PORT: "5432"
+          DB_USER: postgres
+          DB_PASSWORD: postgres_ci_password
+          DB_NAME: ${{ matrix.service == 'product-service' && 'product_db' || 'order_db' }}
+        run: |
+          PGPASSWORD=postgres_ci_password psql -h 127.0.0.1 -U postgres -tc "SELECT 1 FROM pg_database WHERE datname = '$DB_NAME'" | grep -q 1 || PGPASSWORD=postgres_ci_password psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE $DB_NAME;"
+          python manage.py migrate --noinput
           pytest --tb=short

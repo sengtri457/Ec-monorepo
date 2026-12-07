@@ -110,8 +110,8 @@
 | Task 108 | Wave 3: Align Docker Compose Runtime, Dynamic Nginx DNS & Background Reaper/Outbox Workers | Complete |
 | Task 109 | Wave 3: Fix `seed_users`, Consolidate Product Seed & Add One-Command `bootstrap-demo` Scripts | Complete |
 | Task 110 | Wave 4: Add `X-Request-ID` Correlation, Structured JSON Logs & Postgres Backup/Restore Runbook | Complete |
-| Task 111 | Wave 4: Upgrade GitHub Actions DevSecOps CI (Postgres Job, `py-common`, Kustomize/Compose & Trivy) | In Progress |
-| Task 112 | Wave 4: Repo Hygiene, README/LICENSE Alignment, Antislop Delivery Gate & `development` -> `main` Release | Pending |
+| Task 111 | Wave 4: Upgrade GitHub Actions DevSecOps CI (Postgres Job, `py-common`, Kustomize/Compose & Trivy) | Complete |
+| Task 112 | Wave 4: Repo Hygiene, README/LICENSE Alignment, Antislop Delivery Gate & `development` -> `main` Release | In Progress |
 | Task 113 | SEO & OG: Fix Product API Pagination (`data.next`), Expose `updated_at` & `images[]`, and Enable ISR | Complete |
 | Task 114 | SEO & OG: Unify All Internal Product Links to `/products/<slug>` and Add `308` Permanent Redirect | Complete |
 | Task 115 | SEO & OG: Add Runtime `SITE_URL`, Fix Root `canonical`/`og:url` Leak, Manifest/Viewport/Verification & `noindex` `/wishlist` | Complete |
