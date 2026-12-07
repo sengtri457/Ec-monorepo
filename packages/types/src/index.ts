@@ -317,6 +317,12 @@ export type AdminOrderDetail = Order & {
   updated_at?: string;
 };
 
+export type SalesSeriesPoint = {
+  date: string;
+  revenue: number;
+  orders: number;
+};
+
 export type AdminDashboardStats = {
   totalRevenue?: number;
   total_revenue?: number;
@@ -328,6 +334,8 @@ export type AdminDashboardStats = {
   dispatched_count?: number;
   recentOrders?: AdminOrderSummary[];
   recent_orders?: AdminOrderSummary[];
+  salesSeries?: Partial<Record<"7d" | "30d" | "90d", SalesSeriesPoint[]>>;
+  sales_series?: Partial<Record<"7d" | "30d" | "90d", SalesSeriesPoint[]>>;
 };
 
 export type ProductUpsertInput = {

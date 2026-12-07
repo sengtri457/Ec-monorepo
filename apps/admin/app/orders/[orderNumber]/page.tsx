@@ -246,7 +246,7 @@ export default function OrderDetailPage({
               </button>
             )}
 
-            {paymentStatus !== "PAID" && (
+            {paymentStatus !== "PAID" && currentStatus !== "CANCELLED" && (
               <button
                 onClick={() => handlePaymentStatusUpdate("PAID")}
                 disabled={isUpdating}

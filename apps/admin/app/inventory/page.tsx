@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { Suspense, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Boxes,
   Search,
@@ -13,11 +14,11 @@ import { fetchInventory } from "@/lib/api/inventoryApi";
 import { RestockModal } from "@/components/inventory/RestockModal";
 import { VariantStockMatrix } from "@/components/inventory/VariantStockMatrix";
 
-export default function InventoryPage() {
+function InventoryContent({ initialSearch }: { initialSearch: string }) {
   const [items, setItems] = useState<AdminInventoryItem[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [pageOffset, setPageOffset] = useState(0);
   const pageSize = 25;
@@ -177,5 +178,19 @@ export default function InventoryPage() {
         onSuccess={() => loadData()}
       />
     </div>
+  );
+}
+
+function InventorySearchWrapper() {
+  const searchParams = useSearchParams();
+  const initialSearch = searchParams.get("search") || "";
+  return <InventoryContent key={initialSearch} initialSearch={initialSearch} />;
+}
+
+export default function InventoryPage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-xs text-neutral-500">Loading inventory matrix...</div>}>
+      <InventorySearchWrapper />
+    </Suspense>
   );
 }

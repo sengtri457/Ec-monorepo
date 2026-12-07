@@ -217,9 +217,28 @@ class AdminInventoryListView(APIView):
         if category and category != 'all':
             qs = qs.filter(product__category__slug=category)
 
-        serializer = AdminInventoryItemSerializer(qs, many=True)
+        raw_limit = request.query_params.get('limit', '50')
+        raw_offset = request.query_params.get('offset', '0')
+        try:
+            limit = int(raw_limit)
+            offset = int(raw_offset)
+        except (TypeError, ValueError):
+            return Response(
+                {"error": {"code": "INVALID_PAGINATION", "message": "limit and offset must be valid integers."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if limit < 1 or limit > 200 or offset < 0:
+            return Response(
+                {"error": {"code": "INVALID_PAGINATION", "message": "limit must be between 1 and 200 and offset must be >= 0."}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        total_count = qs.count()
+        page_qs = qs[offset:offset + limit]
+        serializer = AdminInventoryItemSerializer(page_qs, many=True)
         return Response({
-            "count": qs.count(),
+            "count": total_count,
             "results": serializer.data
         }, status=status.HTTP_200_OK)
 

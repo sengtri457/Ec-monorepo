@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { Suspense, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   ShoppingBag,
   Search,
@@ -17,11 +18,11 @@ import { AdminOrderSummary } from "@ec/types";
 import { fetchAdminOrders } from "@/lib/api/ordersApi";
 import { OrderDrawer } from "@/components/orders/OrderDrawer";
 
-export default function AdminOrdersQueuePage() {
+function AdminOrdersQueueContent({ initialSearch }: { initialSearch: string }) {
   const [orders, setOrders] = useState<AdminOrderSummary[]>([]);
   const [totalCount, setTotalCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState(true);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
   const [statusTab, setStatusTab] = useState<string>("ALL");
   const [paymentFilter, setPaymentFilter] = useState<string>("ALL");
   const [offset, setOffset] = useState<number>(0);
@@ -102,7 +103,7 @@ export default function AdminOrdersQueuePage() {
   };
 
   const getPaymentBadge = (status?: string) => {
-    const s = (status || "PENDING").toUpperCase();
+    const s = (status || "UNPAID").toUpperCase();
     if (s === "PAID") {
       return (
         <span className="inline-flex items-center rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-600/20">
@@ -110,16 +111,16 @@ export default function AdminOrdersQueuePage() {
         </span>
       );
     }
-    if (s === "FAILED") {
+    if (s === "REFUNDED") {
       return (
-        <span className="inline-flex items-center rounded bg-rose-50 px-2 py-0.5 text-[10px] font-bold text-rose-700 ring-1 ring-rose-600/20">
-          FAILED
+        <span className="inline-flex items-center rounded bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 ring-1 ring-sky-600/20">
+          REFUNDED
         </span>
       );
     }
     return (
       <span className="inline-flex items-center rounded bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-amber-600/20">
-        PENDING
+        {s === "UNPAID" || s === "PENDING" ? "UNPAID" : s}
       </span>
     );
   };
@@ -194,9 +195,9 @@ export default function AdminOrdersQueuePage() {
               className="rounded-lg border border-neutral-200 bg-neutral-50 px-3 py-1.5 text-xs font-medium text-neutral-800 focus:border-neutral-900 focus:outline-hidden cursor-pointer"
             >
               <option value="ALL">All Payments</option>
+              <option value="UNPAID">Unpaid</option>
               <option value="PAID">Paid Only</option>
-              <option value="PENDING">Pending Payment</option>
-              <option value="FAILED">Failed</option>
+              <option value="REFUNDED">Refunded</option>
             </select>
           </div>
         </div>
@@ -345,5 +346,19 @@ export default function AdminOrdersQueuePage() {
         onStatusChanged={() => loadOrders()}
       />
     </div>
+  );
+}
+
+function AdminOrdersQueueSearchWrapper() {
+  const searchParams = useSearchParams();
+  const initialSearch = searchParams.get("search") || "";
+  return <AdminOrdersQueueContent key={initialSearch} initialSearch={initialSearch} />;
+}
+
+export default function AdminOrdersQueuePage() {
+  return (
+    <Suspense fallback={<div className="p-8 text-xs text-neutral-500">Loading orders queue...</div>}>
+      <AdminOrdersQueueSearchWrapper />
+    </Suspense>
   );
 }

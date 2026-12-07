@@ -158,7 +158,7 @@ export default function AdminOverviewPage() {
   };
 
   const getPaymentBadge = (status?: string) => {
-    const s = (status || "PENDING").toUpperCase();
+    const s = (status || "UNPAID").toUpperCase();
     if (s === "PAID") {
       return (
         <span className="inline-flex items-center rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-600/20">
@@ -166,16 +166,16 @@ export default function AdminOverviewPage() {
         </span>
       );
     }
-    if (s === "FAILED") {
+    if (s === "REFUNDED") {
       return (
-        <span className="inline-flex items-center rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-rose-700 ring-1 ring-rose-600/20">
-          FAILED
+        <span className="inline-flex items-center rounded-md bg-sky-50 px-1.5 py-0.5 text-[10px] font-bold text-sky-700 ring-1 ring-sky-600/20">
+          REFUNDED
         </span>
       );
     }
     return (
       <span className="inline-flex items-center rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-amber-600/20">
-        PENDING
+        {s === "UNPAID" || s === "PENDING" ? "UNPAID" : s}
       </span>
     );
   };
@@ -237,11 +237,9 @@ export default function AdminOverviewPage() {
       {/* Stat Cards Grid (4 Cards) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
         <StatCard
-          title="Total Sales (MTD)"
+          title="Paid Sales Revenue"
           value={isLoading ? "..." : formatCurrency(revenue)}
-          trendPercent={5.8}
-          trendLabel="vs last month"
-          subtext="Target reached: 92.4% of goal"
+          subtext={`Across ${totalOrders} placed order${totalOrders === 1 ? "" : "s"}`}
           icon="currency"
           loading={isLoading}
         />
@@ -276,7 +274,10 @@ export default function AdminOverviewPage() {
       </div>
 
       {/* Sales & Demand Trajectory Analytics Chart */}
-      <SalesTrajectoryChart />
+      <SalesTrajectoryChart
+        salesSeries={stats?.sales_series ?? stats?.salesSeries}
+        loading={isLoading}
+      />
 
       {/* Main Grid: Recent Orders Feed & Critical Stock Watchlist */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

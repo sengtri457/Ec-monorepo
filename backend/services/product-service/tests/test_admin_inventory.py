@@ -143,3 +143,31 @@ class TestAdminInventory:
     def test_admin_stock_movements_invalid_limit_returns_400(self, api_client):
         res = api_client.get('/api/v1/inventory/admin/movements/?limit=abc')
         assert res.status_code == status.HTTP_400_BAD_REQUEST
+
+    def test_admin_inventory_respects_limit_and_offset(self, api_client):
+        cat = Category.objects.create(name="Tops", slug="tops-page")
+        p = Product.objects.create(
+            title="Paginated Tee",
+            slug="paginated-tee",
+            description="Tee",
+            category=cat,
+            base_price=Decimal("25.00"),
+        )
+        ProductVariant.objects.create(product=p, sku="PAG-001", size="S", stock=12)
+        ProductVariant.objects.create(product=p, sku="PAG-002", size="M", stock=15)
+        ProductVariant.objects.create(product=p, sku="PAG-003", size="L", stock=18)
+
+        resp = api_client.get("/api/v1/inventory/admin/?limit=2&offset=1")
+        assert resp.status_code == status.HTTP_200_OK
+        data = resp.json()
+        assert data["count"] >= 3
+        assert len(data["results"]) == 2
+
+    def test_admin_inventory_invalid_pagination_returns_400(self, api_client):
+        resp = api_client.get("/api/v1/inventory/admin/?limit=0")
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp.json()["error"]["code"] == "INVALID_PAGINATION"
+
+        resp_bad = api_client.get("/api/v1/inventory/admin/?offset=-1")
+        assert resp_bad.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp_bad.json()["error"]["code"] == "INVALID_PAGINATION"
