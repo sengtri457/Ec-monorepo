@@ -538,3 +538,36 @@ class TestPaymentService:
             with pytest.raises(BakongProviderError):
                 BakongOpenAPIProvider.check_transaction_by_md5("md5-1")
 
+    @patch('apps.payments.client.OrderServiceClient.get_order_summary')
+    def test_payment_rejects_refresh_token_as_bearer(self, mock_summary, api_client):
+        import jwt
+        from django.conf import settings
+
+        order_uuid = uuid.uuid4()
+        mock_summary.return_value = {
+            "id": str(order_uuid),
+            "order_number": "CLO-20261205-REFJWT",
+            "user_id": 77,
+            "guest_access_token": "tok-refjwt",
+            "total_usd": "15.00",
+            "total_khr": 61500,
+            "payment_status": "UNPAID",
+            "status": "PENDING",
+        }
+        payment = Payment.objects.create(
+            order_id=order_uuid,
+            order_number="CLO-20261205-REFJWT",
+            payment_method="KHQR",
+            amount_usd=Decimal("15.00"),
+            status="PENDING",
+        )
+        secret = getattr(settings, "JWT_SECRET_KEY", settings.SECRET_KEY)
+        refresh_token = jwt.encode(
+            {"user_id": 77, "is_staff": True, "token_type": "refresh"},
+            secret,
+            algorithm="HS256",
+        )
+        api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {refresh_token}")
+        resp = api_client.get(f"/api/v1/payments/{payment.id}/status/")
+        assert resp.status_code == status.HTTP_403_FORBIDDEN
+

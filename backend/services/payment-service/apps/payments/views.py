@@ -33,9 +33,12 @@ def _decode_jwt_payload(request) -> dict | None:
     if not secret:
         return None
     try:
-        return jwt.decode(parts[1], secret, algorithms=['HS256'])
+        payload = jwt.decode(parts[1], secret, algorithms=['HS256'])
     except jwt.PyJWTError:
         return None
+    if payload.get('token_type') != 'access':
+        return None
+    return payload
 
 
 def _is_staff_or_internal(request) -> bool:

@@ -16,11 +16,14 @@ def decode_bearer_payload(request) -> dict | None:
         raise PermissionDenied("Invalid Authorization header format. Expected 'Bearer <token>'.")
     secret = os.environ.get('JWT_SECRET_KEY') or getattr(settings, 'JWT_SECRET_KEY', settings.SECRET_KEY)
     try:
-        return jwt.decode(parts[1], secret, algorithms=['HS256'])
+        payload = jwt.decode(parts[1], secret, algorithms=['HS256'])
     except jwt.ExpiredSignatureError:
         raise AuthenticationFailed("Authentication token has expired.")
     except jwt.PyJWTError as exc:
         raise AuthenticationFailed(f"Invalid authentication token: {exc}")
+    if payload.get('token_type') != 'access':
+        raise AuthenticationFailed("Invalid token type: expected access token.")
+    return payload
 
 
 class IsAdminOrStaffUser(BasePermission):

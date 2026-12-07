@@ -22,6 +22,8 @@ def get_current_user_id(request):
             if secret:
                 try:
                     payload = jwt.decode(token, secret, algorithms=['HS256'])
+                    if payload.get('token_type') != 'access':
+                        return None
                     return payload.get('user_id')
                 except jwt.PyJWTError:
                     return None
