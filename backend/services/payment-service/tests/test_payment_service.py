@@ -1,8 +1,10 @@
+import datetime
 import uuid
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import pytest
 from django.test import override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from apps.payments.models import Payment
@@ -340,4 +342,199 @@ class TestPaymentService:
             "currency": "EUR",
         }, format='json')
         assert res_curr.status_code == status.HTTP_400_BAD_REQUEST
+
+    @patch('apps.payments.views.OrderServiceClient.notify_order_paid', return_value=True)
+    @patch('apps.payments.views.OrderServiceClient.get_order_summary')
+    @patch('apps.payments.providers.BakongOpenAPIProvider.check_transaction_by_md5')
+    @patch('apps.payments.providers.BakongOpenAPIProvider.is_configured', return_value=True)
+    def test_status_poll_auto_settles_when_bakong_reports_paid(
+        self, mock_configured, mock_bakong_check, mock_summary, mock_notify, api_client
+    ):
+        from apps.payments.providers import BakongCheckResult
+
+        order_uuid = str(uuid.uuid4())
+        mock_summary.return_value = {
+            "id": order_uuid,
+            "order_number": "CLO-20261205-PAY001",
+            "user_id": None,
+            "guest_access_token": "tok-bakong-1",
+            "total_usd": "35.00",
+            "total_khr": 143500,
+            "payment_status": "UNPAID",
+            "status": "PENDING",
+        }
+        create_res = api_client.post(
+            '/api/v1/payments/',
+            {"order_id": order_uuid, "payment_method": "KHQR", "amount_usd": "35.00"},
+            format='json',
+            HTTP_X_ORDER_TOKEN="tok-bakong-1",
+        )
+        assert create_res.status_code == status.HTTP_201_CREATED
+        payment_id = create_res.json()['id']
+        assert create_res.json()['expires_at'] is not None
+
+        mock_bakong_check.return_value = BakongCheckResult(
+            paid=True,
+            provider_reference="bakong-tx-hash-001",
+            raw_response={"responseCode": 0, "data": {"hash": "bakong-tx-hash-001", "amount": 35.0, "currency": "USD"}},
+        )
+
+        poll_res = api_client.get(
+            f'/api/v1/payments/{payment_id}/status/',
+            HTTP_X_ORDER_TOKEN="tok-bakong-1",
+        )
+        assert poll_res.status_code == status.HTTP_200_OK
+        assert poll_res.json()['status'] == 'COMPLETED'
+        assert poll_res.json()['provider_reference'] == 'bakong-tx-hash-001'
+        mock_notify.assert_called_once_with(order_id=order_uuid, payment_id=payment_id)
+
+    @patch('apps.payments.views.OrderServiceClient.get_order_summary')
+    @patch('apps.payments.providers.BakongOpenAPIProvider.check_transaction_by_md5')
+    @patch('apps.payments.providers.BakongOpenAPIProvider.is_configured', return_value=True)
+    def test_status_poll_respects_bakong_cooldown(
+        self, mock_configured, mock_bakong_check, mock_summary, api_client
+    ):
+        from apps.payments.providers import BakongCheckResult
+
+        order_uuid = str(uuid.uuid4())
+        mock_summary.return_value = {
+            "id": order_uuid,
+            "order_number": "CLO-20261205-COOL",
+            "user_id": None,
+            "guest_access_token": "tok-cool",
+            "total_usd": "22.00",
+            "total_khr": 90200,
+            "payment_status": "UNPAID",
+            "status": "PENDING",
+        }
+        payment_id = api_client.post(
+            '/api/v1/payments/',
+            {"order_id": order_uuid, "payment_method": "KHQR", "amount_usd": "22.00"},
+            format='json',
+            HTTP_X_ORDER_TOKEN="tok-cool",
+        ).json()['id']
+        mock_bakong_check.return_value = BakongCheckResult(paid=False, raw_response={"responseCode": 1})
+
+        r1 = api_client.get(f'/api/v1/payments/{payment_id}/status/', HTTP_X_ORDER_TOKEN="tok-cool")
+        r2 = api_client.get(f'/api/v1/payments/{payment_id}/status/', HTTP_X_ORDER_TOKEN="tok-cool")
+        assert r1.status_code == status.HTTP_200_OK
+        assert r2.status_code == status.HTTP_200_OK
+        assert mock_bakong_check.call_count == 1
+
+    @patch('apps.payments.views.OrderServiceClient.get_order_summary')
+    def test_khqr_expiry_and_refresh_rotates_payload_and_extends_expiry(self, mock_summary, api_client):
+        order_uuid = str(uuid.uuid4())
+        mock_summary.return_value = {
+            "id": order_uuid,
+            "order_number": "CLO-20261205-PAY002",
+            "user_id": None,
+            "guest_access_token": "tok-refresh",
+            "total_usd": "20.00",
+            "total_khr": 82000,
+            "payment_status": "UNPAID",
+            "status": "PENDING",
+        }
+        created = api_client.post(
+            '/api/v1/payments/',
+            {"order_id": order_uuid, "payment_method": "KHQR", "amount_usd": "20.00"},
+            format='json',
+            HTTP_X_ORDER_TOKEN="tok-refresh",
+        ).json()
+
+        Payment.objects.filter(id=created['id']).update(
+            expires_at=timezone.now() - datetime.timedelta(minutes=2)
+        )
+
+        expired_res = api_client.get(
+            f"/api/v1/payments/{created['id']}/status/",
+            HTTP_X_ORDER_TOKEN="tok-refresh",
+        )
+        assert expired_res.status_code == status.HTTP_200_OK
+        assert expired_res.json()['status'] == 'EXPIRED'
+        assert expired_res.json()['is_expired'] is True
+
+        refresh_res = api_client.post(
+            f"/api/v1/payments/{created['id']}/refresh/",
+            HTTP_X_ORDER_TOKEN="tok-refresh",
+        )
+        assert refresh_res.status_code == status.HTTP_200_OK
+        refreshed = refresh_res.json()
+        assert refreshed['status'] == 'PENDING'
+        assert refreshed['is_expired'] is False
+        assert refreshed['khqr_payload'] != created['khqr_payload']
+        assert refreshed['khqr_md5'] != created['khqr_md5']
+
+    @patch('apps.payments.views.OrderServiceClient.get_order_summary')
+    @patch('apps.payments.providers.BakongOpenAPIProvider.check_transaction_by_md5')
+    @patch('apps.payments.providers.BakongOpenAPIProvider.is_configured', return_value=True)
+    def test_verify_uses_live_bakong_when_configured_and_rejects_unpaid(
+        self, mock_configured, mock_bakong_check, mock_summary, api_client
+    ):
+        from apps.payments.providers import BakongCheckResult
+
+        order_uuid = uuid.uuid4()
+        mock_summary.return_value = {
+            "id": str(order_uuid),
+            "order_number": "CLO-20261205-UNPAID",
+            "user_id": None,
+            "guest_access_token": "tok-unpaid",
+            "total_usd": "40.00",
+            "total_khr": 164000,
+            "payment_status": "UNPAID",
+            "status": "PENDING",
+        }
+        payment = Payment.objects.create(
+            order_id=order_uuid,
+            order_number="CLO-20261205-UNPAID",
+            payment_method="KHQR",
+            amount_usd=Decimal("40.00"),
+            status="PENDING",
+            khqr_md5="md5-unpaid-test",
+            expires_at=timezone.now() + datetime.timedelta(minutes=10),
+        )
+        mock_bakong_check.return_value = BakongCheckResult(paid=False, raw_response={"responseCode": 1})
+
+        res = api_client.post(
+            f'/api/v1/payments/{payment.id}/verify/',
+            format='json',
+            HTTP_X_ORDER_TOKEN="tok-unpaid",
+        )
+        assert res.status_code == status.HTTP_402_PAYMENT_REQUIRED
+        assert res.json()['error']['code'] == 'PAYMENT_NOT_YET_RECEIVED'
+        payment.refresh_from_db()
+        assert payment.status == 'PENDING'
+
+    def test_bakong_provider_validates_amount_currency_and_errors(self, monkeypatch):
+        from apps.payments.providers import BakongOpenAPIProvider, BakongProviderError
+
+        monkeypatch.setenv("BAKONG_API_TOKEN", "live-test-token")  # gitleaks:allow
+        monkeypatch.setenv("BAKONG_API_URL", "https://api-bakong.nbc.gov.kh/v1/")
+
+        ok_resp = Mock(status_code=200)
+        ok_resp.json.return_value = {
+            "responseCode": 0,
+            "data": {"hash": "tx-ok-1", "amount": 25.0, "currency": "USD"},
+        }
+        with patch("apps.payments.providers.requests.post", return_value=ok_resp):
+            res = BakongOpenAPIProvider.check_transaction_by_md5(
+                "md5-1", expected_amount=Decimal("25.00"), expected_currency="USD"
+            )
+            assert res.paid is True
+            assert res.provider_reference == "tx-ok-1"
+
+        mismatch_resp = Mock(status_code=200)
+        mismatch_resp.json.return_value = {
+            "responseCode": 0,
+            "data": {"hash": "tx-low", "amount": 1.0, "currency": "USD"},
+        }
+        with patch("apps.payments.providers.requests.post", return_value=mismatch_resp):
+            res_low = BakongOpenAPIProvider.check_transaction_by_md5(
+                "md5-1", expected_amount=Decimal("25.00"), expected_currency="USD"
+            )
+            assert res_low.paid is False
+
+        err_resp = Mock(status_code=502)
+        with patch("apps.payments.providers.requests.post", return_value=err_resp):
+            with pytest.raises(BakongProviderError):
+                BakongOpenAPIProvider.check_transaction_by_md5("md5-1")
 

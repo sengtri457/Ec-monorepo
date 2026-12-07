@@ -7,7 +7,7 @@ import {
   extractAccountIdFromKhqr,
 } from "@/lib/khqr";
 import { apiClient } from "@/lib/apiClient";
-import { transformDjangoProduct, deleteCustomerAddress } from "@/lib/api";
+import { transformDjangoProduct, fetchCatalogProducts, deleteCustomerAddress } from "@/lib/api";
 import { getOrderById, saveOrder } from "@/lib/orders";
 import { setStorageItem, getStorageItem } from "@/lib/storage";
 
@@ -239,5 +239,51 @@ describe("apiClient & transformDjangoProduct", () => {
 
     expect(getOrderById("CLO-2026-REAL")?.id).toBe("CLO-2026-REAL");
     expect(getOrderById("CLO-DOES-NOT-EXIST")).toBeUndefined();
+  });
+
+  it("follows DRF pagination next links in fetchCatalogProducts and maps updatedAt and images", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          next: "http://product-service:8000/api/v1/catalog/products/?page=2",
+          results: [
+            {
+              id: 1,
+              slug: "item-1",
+              title: "Item 1",
+              price: "20.00",
+              thumbnail: "/a.webp",
+              updated_at: "2026-12-01T00:00:00Z",
+              images: [{ id: 10, image_url: "/a-alt.webp", alt_text: "Alt", is_primary: false }],
+            },
+          ],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          next: null,
+          results: [
+            {
+              id: 25,
+              slug: "item-25",
+              title: "Item 25",
+              price: "30.00",
+              thumbnail: "/b.webp",
+              updated_at: "2026-12-02T00:00:00Z",
+            },
+          ],
+        }),
+      });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    const products = await fetchCatalogProducts();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(products).toHaveLength(2);
+    expect(products[0].updatedAt).toBe("2026-12-01T00:00:00Z");
+    expect(products[0].images?.[0].imageUrl).toBe("/a-alt.webp");
+    expect(products[1].slug).toBe("item-25");
   });
 });

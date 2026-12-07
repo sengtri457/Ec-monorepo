@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, Inter } from "next/font/google";
 import "./globals.css";
 import { CartProvider } from "@/context/CartContext";
@@ -6,9 +6,8 @@ import { AuthProvider } from "@/context/AuthContext";
 import { WishlistProvider } from "@/context/WishlistContext";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
-import Toast from "@/components/Toast";
-import CartDrawer from "@/components/CartDrawer";
-import WishlistDrawer from "@/components/WishlistDrawer";
+import StorefrontOverlays from "@/components/StorefrontOverlays";
+import { DEFAULT_DESCRIPTION, getSiteUrl, SITE_NAME, SITE_TAGLINE } from "@/lib/seo";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -24,10 +23,51 @@ const inter = Inter({
   weight: ["400", "500", "600", "700"],
 });
 
+const googleVerification = process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION?.trim();
+const twitterSite = process.env.NEXT_PUBLIC_TWITTER_HANDLE?.trim();
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#fafaf8",
+};
+
 export const metadata: Metadata = {
-  title: "Clothes™ Accessible Conscious Luxury | Minimalism in Everyday Wear",
-  description:
-    "Curated wardrobe essentials crafted from tactile sustainable fabrics and timeless silhouettes. Accessible conscious luxury designed for modern living.",
+  metadataBase: new URL(getSiteUrl()),
+  title: {
+    default: `${SITE_NAME} | ${SITE_TAGLINE}`,
+    template: `%s | ${SITE_NAME}`,
+  },
+  description: DEFAULT_DESCRIPTION,
+  openGraph: {
+    type: "website",
+    locale: "en_US",
+    siteName: SITE_NAME,
+    title: `${SITE_NAME} | ${SITE_TAGLINE}`,
+    description: DEFAULT_DESCRIPTION,
+    images: [
+      {
+        url: "/opengraph-image",
+        width: 1200,
+        height: 630,
+        type: "image/png",
+        alt: `${SITE_NAME} - ${SITE_TAGLINE}`,
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    ...(twitterSite ? { site: twitterSite } : {}),
+    title: `${SITE_NAME} | ${SITE_TAGLINE}`,
+    description: DEFAULT_DESCRIPTION,
+    images: [
+      {
+        url: "/opengraph-image",
+        alt: `${SITE_NAME} - ${SITE_TAGLINE}`,
+      },
+    ],
+  },
+  ...(googleVerification ? { verification: { google: googleVerification } } : {}),
   icons: {
     icon: [
       { url: "/favicon.ico", sizes: "any" },
@@ -58,9 +98,7 @@ export default function RootLayout({
               <Header />
               <main className="flex-1">{children}</main>
               <Footer />
-              <CartDrawer />
-              <WishlistDrawer />
-              <Toast />
+              <StorefrontOverlays />
             </WishlistProvider>
           </CartProvider>
         </AuthProvider>

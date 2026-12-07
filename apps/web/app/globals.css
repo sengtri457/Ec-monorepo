@@ -10,6 +10,7 @@
 
   --accent-terracotta: #a35c49;
   --accent-terracotta-dark: #8c4e3e;
+  --accent-terracotta-on-dark: #e59985;
   --sage-forest: #2b5b3c;
   --rose-tint: #f9b8b8;
   --status-error: #e74c3c;
@@ -49,6 +50,7 @@
   --color-placeholder: var(--placeholder);
   --color-terracotta: var(--accent-terracotta);
   --color-terracotta-dark: var(--accent-terracotta-dark);
+  --color-terracotta-light: var(--accent-terracotta-on-dark);
   --color-sage: var(--sage-forest);
   --color-rose-tint: var(--rose-tint);
   --color-error: var(--status-error);
@@ -115,7 +117,7 @@ body {
 
 /* Physical Clothing Rack */
 .rack {
-  --g: clamp(0.38px, calc((100vw - 6rem) / 2200), 0.44px);
+  --garment-h: 380px;
   --rail-y: 0.75rem;
   width: 100vw;
   padding-top: var(--rail-y);
@@ -123,9 +125,15 @@ body {
   position: relative;
 }
 
+@media (max-width: 1023px) {
+  .rack {
+    --garment-h: 340px;
+  }
+}
+
 @media (max-width: 767px) {
   .rack {
-    --g: calc((50vw - 0.75rem) / 760);
+    --garment-h: 280px;
   }
 }
 
@@ -160,33 +168,11 @@ body {
     padding-inline: 1rem;
     display: grid;
   }
-
-  .rack>.rail {
-    display: none;
-  }
-
-  .rack-cell:before {
-    content: "";
-    background: linear-gradient(to bottom,
-        var(--chrome-mid) 0%,
-        var(--chrome-hi) 22%,
-        #cfcfcd 40%,
-        var(--chrome-lo) 72%,
-        #8a8a88 100%);
-    height: 8px;
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    box-shadow: 0 6px 10px -4px rgba(0, 0, 0, 0.35);
-  }
 }
 
 .rack-cell {
   margin-inline: 0;
-  padding-bottom: calc(var(--g) * 80 + 1.25rem);
-  animation: hang-on 0.9s var(--ease-out-expo) both;
-  animation-delay: calc(0.75s + var(--i, 0) * 0.11s);
+  padding-bottom: 3rem;
   flex-direction: column;
   align-items: center;
   display: flex;
@@ -225,10 +211,6 @@ body {
   padding-inline: max(2rem, calc((100vw - 1100px) / 2));
 }
 
-.rack[data-switched="true"] .rack-cell {
-  animation-delay: calc(0.04s + var(--i, 0) * 0.08s);
-}
-
 .rack-cell:hover,
 .rack-cell:focus-within {
   z-index: 10;
@@ -237,7 +219,7 @@ body {
 @media (max-width: 767px) {
   .rack-cell {
     margin-inline: 0;
-    padding-bottom: 2.75rem;
+    padding-bottom: 2rem;
   }
 }
 
@@ -270,28 +252,24 @@ body {
 
 .garment-swing {
   transform-origin: 50% 0;
-  will-change: transform;
   display: block;
+}
+
+.garment-frame {
+  height: var(--garment-h);
+  width: calc(var(--garment-h) * var(--ar, 0.7));
+  position: relative;
 }
 
 .garment-img {
-  width: calc(var(--w, 680) * var(--g));
-  min-width: clamp(210px, 18vw, 275px);
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: top center;
   user-select: none;
   -webkit-user-drag: none;
   filter: drop-shadow(0 18px 22px rgba(0, 0, 0, 0.18));
-  max-width: none;
-  height: auto;
   display: block;
-}
-
-@media (max-width: 767px) {
-  .garment-img {
-    min-width: 0;
-    width: 100%;
-    max-width: 220px;
-    margin-inline: auto;
-  }
 }
 
 .garment:focus-visible .garment-img {
@@ -301,8 +279,8 @@ body {
 
 /* Tactile Swing Tag on Red Thread */
 .tag {
-  top: calc(var(--g) * 170);
-  left: calc(50% + var(--g) * 70);
+  top: 22%;
+  left: 56%;
   transform-origin: 0.4rem 0;
   pointer-events: none;
   opacity: 0;
@@ -365,17 +343,16 @@ body {
 
 /* Floor Shadow Projection */
 .floor-shadow {
-  width: calc(var(--w, 680) * var(--g) * 0.85);
+  width: 75%;
   height: 1.5rem;
-  margin-left: calc(var(--w, 680) * var(--g) * -0.425);
+  margin-left: 0;
   filter: blur(8px);
   transition: opacity 0.5s var(--ease-out-expo);
-  will-change: transform;
   background: radial-gradient(closest-side, rgba(0, 0, 0, 0.15), transparent);
   border-radius: 50%;
   position: absolute;
   bottom: 1rem;
-  left: 50%;
+  left: 12.5%;
 }
 
 .rack-cell:has(.garment:hover) .floor-shadow,
@@ -471,11 +448,6 @@ body {
   display: inline-block;
 }
 
-.rack>.rail {
-  transform-origin: 50%;
-  animation: intro-rail 1s var(--ease-out-expo) 0.45s both;
-}
-
 @keyframes intro-from-left {
   0% {
     opacity: 0;
@@ -556,44 +528,12 @@ body {
   }
 }
 
-@keyframes intro-rail {
-  0% {
-    opacity: 0.4;
-    scale: 0 1;
-  }
-
-  100% {
-    opacity: 1;
-    scale: 1;
-  }
-}
-
-@keyframes hang-on {
-  0% {
-    opacity: 0;
-    translate: 0 -2.5rem;
-  }
-
-  100% {
-    opacity: 1;
-    translate: 0;
-  }
-}
-
 @media (max-width: 767px) {
 
   .intro,
   .intro-title,
   .intro-word {
     animation: none;
-  }
-
-  .rack>.rail {
-    animation-delay: 0s;
-  }
-
-  .rack-cell {
-    animation-delay: calc(0.25s + var(--i, 0) * 0.11s);
   }
 }
 

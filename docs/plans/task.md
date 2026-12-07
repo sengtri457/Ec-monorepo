@@ -68,27 +68,66 @@
 | Task 66 | Fix Payment KHQR Validation & Registration Name Fields (`QA-BUG-007`, `008`) | Complete |
 | Task 67 | Fix CI Typecheck, Dispatch UX, E2E Scripts, py-common & Dockerfiles (`QA-BUG-009`, `011`-`013`, `016`) | Complete |
 | Task 68 | Full Re-Verification (Gates 1-4), Browser CORS/Contrast Fixes, Update QA Report & Commit | Complete |
-| Task 69 | Wave 1: `user-service` Change Password & Password Reset Token Flow | Pending |
-| Task 70 | Wave 1: `notification-service` Idempotency Key & Lifecycle Templates | Pending |
-| Task 71 | Wave 1: `payment-service` Bakong NBC OpenAPI & Card Gateway Adapters | Pending |
-| Task 72 | Wave 1: `payment-service` Internal Refund API & Order Client | Pending |
-| Task 73 | Wave 1: `order-service` Transactional Outbox & K8s CronJob Processor | Pending |
-| Task 74 | Wave 1: `order-service` Customer Self-Cancel Endpoint | Pending |
-| Task 75 | Wave 1: `order-service` Returns / RMA Workflow | Pending |
-| Task 76 | Wave 1: `order-service` Persistent Courier, Dispatch Assignment & POD | Pending |
-| Task 77 | Wave 2: `apps/web` API Client Contracts for Auth, Cancel, RMA & Card | Pending |
-| Task 78 | Wave 2: `apps/web` Real Change Password & Forgot/Reset Password Screens | Pending |
-| Task 79 | Wave 2: `apps/web` Remove Offline Checkout Fallback & Unlock Guest Checkout | Pending |
-| Task 80 | Wave 2: `apps/web` Customer Cancel, Return Request & Rider POD UI | Pending |
-| Task 81 | Wave 2: `apps/admin` Live Courier Dispatch & Returns/RMA Queue | Pending |
-| Task 82 | Full Cross-Stack Verification (Gates 1-4) & Live Browser E2E | Pending |
-| Task 83 | SEO & OG: Centralized SEO & JSON-LD Utilities (`apps/web`) | Pending |
-| Task 84 | SEO & OG: Root Metadata, Generated `opengraph-image.tsx`, Home JSON-LD & `noindex` Guards | Pending |
-| Task 85 | SEO & OG: Dynamic Product & Catalog Metadata (`generateMetadata` + Product JSON-LD) | Pending |
-| Task 86 | SEO & OG: Dynamic `robots.ts` & `sitemap.ts` (`apps/web`) | Pending |
-| Task 87 | Notifications: `notification-service` Idempotency, `ADMIN_IN_APP` Channel & Read/Unread API | Pending |
-| Task 88 | Notifications: `order-service` Admin New-Order Telegram & Dashboard Dispatch Hooks | Pending |
-| Task 89 | Notifications: `apps/admin` Live `NotificationBell` Dropdown & Notifications API Client | Pending |
-| Task 90 | KHQR Payment: `payment-service` Bakong NBC OpenAPI Provider, Expiry & QR Refresh | Pending |
-| Task 91 | KHQR Payment: `apps/web` Hardened KHQR Checkout Flow, Server Refresh & Env-Gated Simulator | Pending |
-| Task 92 | Cross-Stack Verification: `.env.example` Sync, Migrations, Full Tests & Live Smoke Checks | Pending |
+| Task 69 | Wave 1: `user-service` Change Password & Password Reset Token Flow | Superseded (Task 100) |
+| Task 70 | Wave 1: `notification-service` Idempotency Key & Lifecycle Templates | Superseded (Task 87 / 103) |
+| Task 71 | Wave 1: `payment-service` Bakong NBC OpenAPI & Card Gateway Adapters | Superseded (Task 90 / 94) |
+| Task 72 | Wave 1: `payment-service` Internal Refund API & Order Client | Superseded (Task 101) |
+| Task 73 | Wave 1: `order-service` Transactional Outbox & K8s CronJob Processor | Superseded (Task 103 / 106) |
+| Task 74 | Wave 1: `order-service` Customer Self-Cancel Endpoint | Superseded (Task 102) |
+| Task 75 | Wave 1: `order-service` Returns / RMA Workflow | Superseded (Task 102) |
+| Task 76 | Wave 1: `order-service` Persistent Courier, Dispatch Assignment & POD | Superseded (Task 99 / 103) |
+| Task 77 | Wave 2: `apps/web` API Client Contracts for Auth, Cancel, RMA & Card | Superseded (Task 104) |
+| Task 78 | Wave 2: `apps/web` Real Change Password & Forgot/Reset Password Screens | Superseded (Task 104) |
+| Task 79 | Wave 2: `apps/web` Remove Offline Checkout Fallback & Unlock Guest Checkout | Superseded (Task 91 / 96) |
+| Task 80 | Wave 2: `apps/web` Customer Cancel, Return Request & Rider POD UI | Superseded (Task 99 / 104) |
+| Task 81 | Wave 2: `apps/admin` Live Courier Dispatch & Returns/RMA Queue | Superseded (Task 105) |
+| Task 82 | Full Cross-Stack Verification (Gates 1-4) & Live Browser E2E | Superseded (Task 112) |
+| Task 83 | SEO & OG: Centralized SEO & JSON-LD Utilities (`apps/web`) | Complete |
+| Task 84 | SEO & OG: Root Metadata, Generated `opengraph-image.tsx`, Home JSON-LD & `noindex` Guards | Complete |
+| Task 85 | SEO & OG: Dynamic Product & Catalog Metadata (`generateMetadata` + Product JSON-LD) | Complete |
+| Task 86 | SEO & OG: Dynamic `robots.ts` & `sitemap.ts` (`apps/web`) | Complete |
+| Task 87 | Notifications: `notification-service` Idempotency, `ADMIN_IN_APP` Channel & Read/Unread API | Complete |
+| Task 88 | Notifications: `order-service` Admin New-Order Telegram & Dashboard Dispatch Hooks | Complete |
+| Task 89 | Notifications: `apps/admin` Live `NotificationBell` Dropdown & Notifications API Client | Complete |
+| Task 90 | KHQR Payment: `payment-service` Bakong NBC OpenAPI Provider, Expiry & QR Refresh | Complete |
+| Task 91 | KHQR Payment: `apps/web` Hardened KHQR Checkout Flow, Server Refresh & Env-Gated Simulator | Complete |
+| Task 92 | Cross-Stack Verification: `.env.example` Sync, Migrations, Full Tests & Live Smoke Checks | Complete |
+| Task 93 | Wave 1: Enforce JWT `token_type` Across Services, Align `py-common` & Speed Up `user-service` Tests | Pending |
+| Task 94 | Wave 1: Fix KHQR Refresh vs Stock Reservation Saga & Bakong Auth Error Handling | Pending |
+| Task 95 | Wave 1: Sync `Order` <-> `DeliveryShipment`, Persist `payment_method`/Thumbnails, Tokenized Rider Detail & Real Sales Series | Pending |
+| Task 96 | Wave 1: Define `forest` Token, Unlock Guest Checkout, Prevent Duplicate KHQR Orders & Harden `KhqrModal` | Pending |
+| Task 97 | Wave 1: Fix `apps/web` Order History, Invoice Status, JWT Refresh & Antislop Hard Gate Cleanup | Pending |
+| Task 98 | Wave 1: Fix `apps/admin` Payment Filters, Inventory Pagination/Search, Real Sales Chart & Header Search | Pending |
+| Task 99 | Wave 1: Fix Rider Portal Crash & Add Token-Authorized Delivery Completion + POD OTP | Pending |
+| Task 100 | Wave 2: `user-service` Real Change Password & Forgot/Reset Password Token Flow | Pending |
+| Task 101 | Wave 2: `payment-service` Internal Refund API & `order-service` Refund Client | Pending |
+| Task 102 | Wave 2: `order-service` Customer Self-Cancel & Returns/RMA Workflow | Pending |
+| Task 103 | Wave 2: `order-service` Persistent `Courier` Dispatch APIs & Transactional `OrderOutboxEvent` Worker | Pending |
+| Task 104 | Wave 2: `apps/web` Real Account Security, Self-Cancel/RMA Modals & Backend Cart API Sync | Pending |
+| Task 105 | Wave 2: `apps/admin` Persistent Courier Dispatch Cutover & Returns/RMA Queue | Pending |
+| Task 106 | Wave 3: Sync Kubernetes Gateway CORS, ConfigMaps, Externalized Secrets & Outbox CronJob | Pending |
+| Task 107 | Wave 3: Harden Kubernetes Health Probes, `RollingUpdate`, `securityContext`, `NetworkPolicy`, `HPA` & Postgres DB Isolation | Pending |
+| Task 108 | Wave 3: Align Docker Compose Runtime, Dynamic Nginx DNS & Background Reaper/Outbox Workers | Pending |
+| Task 109 | Wave 3: Fix `seed_users`, Consolidate Product Seed & Add One-Command `bootstrap-demo` Scripts | Pending |
+| Task 110 | Wave 4: Add `X-Request-ID` Correlation, Structured JSON Logs & Postgres Backup/Restore Runbook | Pending |
+| Task 111 | Wave 4: Upgrade GitHub Actions DevSecOps CI (Postgres Job, `py-common`, Kustomize/Compose & Trivy) | Pending |
+| Task 112 | Wave 4: Repo Hygiene, README/LICENSE Alignment, Antislop Delivery Gate & `development` -> `main` Release | Pending |
+| Task 113 | SEO & OG: Fix Product API Pagination (`data.next`), Expose `updated_at` & `images[]`, and Enable ISR | Complete |
+| Task 114 | SEO & OG: Unify All Internal Product Links to `/products/<slug>` and Add `308` Permanent Redirect | Complete |
+| Task 115 | SEO & OG: Add Runtime `SITE_URL`, Fix Root `canonical`/`og:url` Leak, Manifest/Viewport/Verification & `noindex` `/wishlist` | Complete |
+| Task 116 | SEO & OG: Build Dynamic `1200x630` PNG Product OG Card (`products/[id]/opengraph-image.tsx`) and Fix OG/Twitter Metadata | Complete |
+| Task 117 | SEO & OG: Harden `robots.ts`, `X-Robots-Tag` Headers, Admin `robots.ts`, and Kubernetes `SITE_URL` | Complete |
+| Task 118 | SEO & OG: Upgrade JSON-LD Structured Data (`Product` Merchant Listings, `Organization`/`ClothingStore`, Breadcrumbs, Catalog `ItemList`) | Complete |
+| Task 119 | SEO & OG: Convert Header Category Buttons to Crawlable `<Link>`, Fix Broken Links/Headings & SSR Filtered `/catalog` | Complete |
+| Task 120 | SEO & OG: Add E-E-A-T Trust & Policy Pages (`/about`, `/shipping-returns`, `/privacy`, `/terms`) and Tune Image Formats | Complete |
+| Task 121 | SEO & OG: End-to-End Verification (Unit Tests, Build/Typecheck/Lint, Raw SSR Curl Checks, Lighthouse & Validators) | Complete |
+| Task 122 | CLS & CWV: Add Deterministic Image Dimensions Registry & Lock Hero Rack + Header Badges | Complete |
+| Task 123 | Speed Index: Remove Hero Paint Delay & Convert Swing Physics to On-Demand rAF | Complete |
+| Task 124 | LCP & Regression Tests: Tune Hero Image Priority/`sizes`, Wire `PiecesList` & Add Unit Tests | Complete |
+| Task 125 | Final Verification: Production Build, Typecheck, Lint, Live `next start` & Header Checks | Complete |
+| Task 126 | Perf: Decouple `AuthContext` from `lib/api.ts` & Lazy-Load Global `StorefrontOverlays` | Complete |
+| Task 127 | Perf & A11y: Convert `Footer` to React Server Component & Fix Dark-Surface Contrast | Complete |
+| Task 128 | Perf & A11y: Code-Split `Header` Overlays, Remove Logo `priority` & Label Primary `<nav>` | Complete |
+| Task 129 | LCP & SEO: Tune Hero `fetchPriority`, Trim `next.config.ts` `srcSet` Widths & Clean `robots.ts` | Complete |
+| Task 130 | A11y 100: Fix `ClothingRack` Capsule ARIA (`group`/`aria-pressed`), Contrast & Nested `<footer>` | Complete |
+| Task 131 | Final Verification: Bundle Audit (`layout-*.js` & HTML KB), Tests, Build & Production `next start` Check | Complete |

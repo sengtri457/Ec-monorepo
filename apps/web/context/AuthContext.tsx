@@ -3,7 +3,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { User } from "@/types";
 import { getStorageItem, setStorageItem, removeStorageItem } from "@/lib/storage";
-import { getApiBase } from "@/lib/api";
+import { getApiBase } from "@/lib/apiClient";
 
 const AUTH_USER_KEY = "clothes_auth_user";
 const AUTH_TOKEN_KEY = "clothes_auth_token";

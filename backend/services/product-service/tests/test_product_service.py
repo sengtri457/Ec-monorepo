@@ -90,12 +90,41 @@ class TestProductService:
         assert len(results) == 1
         assert results[0]['slug'] == "essential-cotton-t-shirt"
         assert results[0]['total_stock'] == 15
+        assert 'updated_at' in results[0]
 
         # Detail by slug
         detail_response = api_client.get(f'/api/v1/catalog/products/{product.slug}/')
         assert detail_response.status_code == status.HTTP_200_OK
         assert detail_response.json()['id'] == product.id
         assert len(detail_response.json()['variants']) == 2
+        assert 'updated_at' in detail_response.json()
+
+    def test_product_list_paginates_beyond_24_items(self, api_client, setup_catalog):
+        cat, _, _, _ = setup_catalog
+        for idx in range(26):
+            Product.objects.create(
+                title=f"Paginated Tee {idx}",
+                slug=f"paginated-tee-{idx}",
+                description="Paginated test product",
+                category=cat,
+                base_price=Decimal("25.00"),
+                department="clothes",
+                audience="men",
+                subcategory="tshirt",
+            )
+
+        page1 = api_client.get('/api/v1/catalog/products/')
+        assert page1.status_code == status.HTTP_200_OK
+        data1 = page1.json()
+        assert len(data1['results']) == 24
+        assert data1['next'] is not None
+        assert 'updated_at' in data1['results'][0]
+
+        page2 = api_client.get('/api/v1/catalog/products/?page=2')
+        assert page2.status_code == status.HTTP_200_OK
+        data2 = page2.json()
+        assert len(data2['results']) == 3
+        assert data2['next'] is None
 
     def test_product_variant_unique_constraint(self, setup_catalog):
         _, product, _, _ = setup_catalog

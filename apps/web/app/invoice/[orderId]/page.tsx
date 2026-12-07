@@ -1,4 +1,11 @@
+import type { Metadata } from "next";
 import InvoiceClient from "@/components/InvoiceClient";
+import { NO_INDEX_METADATA } from "@/lib/seo";
+
+export const metadata: Metadata = {
+  title: "Order Invoice",
+  ...NO_INDEX_METADATA,
+};
 
 export default async function InvoicePage({
   params,

@@ -23,6 +23,7 @@ const AUDIENCES: { id: Audience; label: string }[] = [
   { id: "all", label: "All Audiences" },
   { id: "men", label: "Men" },
   { id: "women", label: "Women" },
+  { id: "unisex", label: "Unisex" },
   { id: "kids", label: "Kids" },
 ];
 

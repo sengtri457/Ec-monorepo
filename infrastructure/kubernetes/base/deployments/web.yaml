@@ -33,9 +33,11 @@ spec:
               value: "3000"
             - name: NODE_ENV
               value: "production"
-            # Client-side NEXT_PUBLIC_* URLs are baked at Docker build time; SSR uses INTERNAL_API_URL
+            # Client-side NEXT_PUBLIC_* URLs are baked at Docker build time; SSR uses INTERNAL_API_URL and SITE_URL
             - name: INTERNAL_API_URL
               value: "http://gateway/api/v1"
+            - name: SITE_URL
+              value: "http://localhost:30000"
           livenessProbe:
             httpGet:
               path: /
