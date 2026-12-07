@@ -276,3 +276,33 @@ class DeliveryTimelineEvent(TimeStampedModel):
     def __str__(self):
         return f"{self.shipment.tracking_number} - {self.status} at {self.occurred_at}"
 
+
+class ReturnRequest(TimeStampedModel, UUIDModel):
+    STATUS_CHOICES = (
+        ('REQUESTED', 'Requested'),
+        ('APPROVED', 'Approved'),
+        ('RECEIVED', 'Received'),
+        ('REFUNDED', 'Refunded'),
+        ('REJECTED', 'Rejected'),
+    )
+
+    order = models.ForeignKey(
+        Order,
+        on_delete=models.CASCADE,
+        related_name='returns',
+    )
+    reason = models.TextField()
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='REQUESTED', db_index=True)
+    refund_amount_usd = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    admin_notes = models.TextField(blank=True)
+    restocked_at = models.DateTimeField(null=True, blank=True)
+    refunded_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'Return Request'
+        verbose_name_plural = 'Return Requests'
+        ordering = ['-created_at']
+
+    def __str__(self):
+        return f"RMA {self.id} ({self.status}) for {self.order.order_number}"
+

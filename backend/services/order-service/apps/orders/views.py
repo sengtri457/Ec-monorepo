@@ -16,6 +16,7 @@ from apps.orders.models import (
     OrderStatusHistory,
     DeliveryShipment,
     DeliveryTimelineEvent,
+    ReturnRequest,
 )
 from apps.orders.serializers import (
     OrderSerializer,
@@ -29,11 +30,14 @@ from apps.orders.serializers import (
     RiderStatusUpdateSerializer,
     AdminOrderListSerializer,
     AdminOrderDetailSerializer,
+    ReturnRequestSerializer,
+    ReturnRequestCreateSerializer,
+    AdminReturnUpdateSerializer,
 )
 from apps.core.admin_permissions import IsAdminOrStaffUser
 from apps.core.permissions import IsInternalService, has_valid_internal_key
 from apps.orders.services import CheckoutService
-from apps.orders.client import ProductServiceClient, NotificationServiceClient
+from apps.orders.client import ProductServiceClient, NotificationServiceClient, PaymentServiceClient
 from apps.cart.views import get_or_create_cart, get_current_user_id
 
 logger = logging.getLogger(__name__)
@@ -849,5 +853,206 @@ class AdminDashboardStatsView(APIView):
             "recent_orders": AdminOrderListSerializer(recent_orders, many=True).data,
             "sales_series": sales_series,
         }, status=status.HTTP_200_OK)
+
+
+class CustomerOrderCancelView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request, order_number):
+        order = Order.objects.filter(order_number=order_number).first()
+        if not order:
+            return Response(
+                {"error": {"code": "NOT_FOUND", "message": "Order not found."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if not _is_order_authorized(request, order):
+            return Response(
+                {"error": {"code": "FORBIDDEN", "message": "Access denied to cancel this order."}},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        reason = str((request.data or {}).get('reason', '')).strip()[:500]
+        now = timezone.now()
+
+        with transaction.atomic():
+            order = Order.objects.select_for_update().get(id=order.id)
+            if order.status not in ('PENDING', 'CONFIRMED', 'PROCESSING'):
+                return Response(
+                    {
+                        "error": {
+                            "code": "CANNOT_CANCEL_ORDER",
+                            "message": f"Order in status {order.status} cannot be self-cancelled.",
+                        }
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            old_status = order.status
+            order.status = 'CANCELLED'
+            order.save(update_fields=['status', 'updated_at'])
+
+            user_id = getattr(request.user, 'id', None) if getattr(request.user, 'is_authenticated', False) else None
+            OrderStatusHistory.objects.create(
+                order=order,
+                from_status=old_status,
+                to_status='CANCELLED',
+                changed_by_user_id=user_id,
+                notes=reason or 'Cancelled by customer.',
+            )
+
+            shipment = getattr(order, 'shipment', None)
+            if shipment and shipment.status != 'RETURNED':
+                shipment.status = 'RETURNED'
+                shipment.save(update_fields=['status', 'updated_at'])
+                DeliveryTimelineEvent.objects.create(
+                    shipment=shipment,
+                    status='RETURNED',
+                    title='Order Cancelled & Returned to Hub',
+                    description=reason or 'Order cancelled by customer before dispatch.',
+                    location=shipment.destination_city,
+                    occurred_at=now,
+                )
+
+        if order.stock_reservation_id:
+            ProductServiceClient.release_stock(
+                str(order.stock_reservation_id),
+                allow_restock_confirmed=True,
+            )
+
+        if order.payment_status == 'PAID':
+            refunded = PaymentServiceClient.refund_order(
+                str(order.id),
+                reason=reason or 'Customer cancelled order',
+            )
+            if refunded:
+                order.payment_status = 'REFUNDED'
+                order.save(update_fields=['payment_status', 'updated_at'])
+
+        order.refresh_from_db()
+        return Response(OrderSerializer(order).data, status=status.HTTP_200_OK)
+
+
+class CustomerReturnRequestView(APIView):
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request, order_number):
+        order = Order.objects.filter(order_number=order_number).first()
+        if not order:
+            return Response(
+                {"error": {"code": "NOT_FOUND", "message": "Order not found."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if not _is_order_authorized(request, order):
+            return Response(
+                {"error": {"code": "FORBIDDEN", "message": "Access denied to request return for this order."}},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        if order.status != 'DELIVERED':
+            return Response(
+                {
+                    "error": {
+                        "code": "RETURN_NOT_ALLOWED",
+                        "message": "Returns can only be requested for delivered orders.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if order.returns.filter(status__in=('REQUESTED', 'APPROVED', 'RECEIVED')).exists():
+            return Response(
+                {
+                    "error": {
+                        "code": "RETURN_ALREADY_OPEN",
+                        "message": "An active return request already exists for this order.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = ReturnRequestCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        rma = ReturnRequest.objects.create(
+            order=order,
+            reason=serializer.validated_data['reason'].strip(),
+            status='REQUESTED',
+            refund_amount_usd=order.total_usd,
+        )
+        return Response(ReturnRequestSerializer(rma).data, status=status.HTTP_201_CREATED)
+
+
+class AdminReturnListView(APIView):
+    permission_classes = [IsAdminOrStaffUser]
+
+    def get(self, request):
+        qs = ReturnRequest.objects.select_related('order').order_by('-created_at')
+        status_filter = request.query_params.get('status')
+        if status_filter and status_filter != 'ALL':
+            qs = qs.filter(status=status_filter.upper())
+        return Response(
+            {
+                "count": qs.count(),
+                "results": ReturnRequestSerializer(qs, many=True).data,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminReturnDetailView(APIView):
+    permission_classes = [IsAdminOrStaffUser]
+
+    def patch(self, request, return_id):
+        serializer = AdminReturnUpdateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        new_status = serializer.validated_data['status']
+        admin_notes = serializer.validated_data.get('admin_notes')
+
+        with transaction.atomic():
+            rma = ReturnRequest.objects.select_for_update().select_related('order').filter(id=return_id).first()
+            if not rma:
+                return Response(
+                    {"error": {"code": "NOT_FOUND", "message": "Return request not found."}},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            rma.status = new_status
+            update_fields = ['status', 'updated_at']
+            if admin_notes is not None:
+                rma.admin_notes = admin_notes
+                update_fields.append('admin_notes')
+
+            order = rma.order
+            now = timezone.now()
+            if new_status == 'REFUNDED':
+                if not rma.restocked_at and order.stock_reservation_id:
+                    restocked = ProductServiceClient.release_stock(
+                        str(order.stock_reservation_id),
+                        allow_restock_confirmed=True,
+                    )
+                    if restocked:
+                        rma.restocked_at = now
+                        update_fields.append('restocked_at')
+
+                if not rma.refunded_at:
+                    if order.payment_status == 'PAID':
+                        refunded = PaymentServiceClient.refund_order(
+                            str(order.id),
+                            reason=f"RMA:{rma.id}",
+                        )
+                        if refunded:
+                            rma.refunded_at = now
+                            update_fields.append('refunded_at')
+                            order.payment_status = 'REFUNDED'
+                            order.save(update_fields=['payment_status', 'updated_at'])
+                    else:
+                        rma.refunded_at = now
+                        update_fields.append('refunded_at')
+
+            rma.save(update_fields=update_fields)
+
+        return Response(ReturnRequestSerializer(rma).data, status=status.HTTP_200_OK)
 
 

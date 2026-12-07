@@ -6,6 +6,7 @@ from apps.orders.models import (
     OrderStatusHistory,
     DeliveryShipment,
     DeliveryTimelineEvent,
+    ReturnRequest,
 )
 
 class ShippingMethodSerializer(serializers.ModelSerializer):
@@ -237,5 +238,40 @@ class AdminOrderDetailSerializer(OrderSerializer):
 
     class Meta(OrderSerializer.Meta):
         fields = OrderSerializer.Meta.fields + ['shipment', 'status_history', 'updated_at']
+
+
+class ReturnRequestCreateSerializer(serializers.Serializer):
+    reason = serializers.CharField(min_length=3, max_length=1000)
+
+
+class AdminReturnUpdateSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(
+        choices=('REQUESTED', 'APPROVED', 'RECEIVED', 'REFUNDED', 'REJECTED')
+    )
+    admin_notes = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+
+
+class ReturnRequestSerializer(serializers.ModelSerializer):
+    order_number = serializers.CharField(source='order.order_number', read_only=True)
+    customer_name = serializers.CharField(source='order.customer_name', read_only=True)
+    customer_email = serializers.CharField(source='order.customer_email', read_only=True)
+
+    class Meta:
+        model = ReturnRequest
+        fields = [
+            'id',
+            'order',
+            'order_number',
+            'customer_name',
+            'customer_email',
+            'reason',
+            'status',
+            'refund_amount_usd',
+            'admin_notes',
+            'restocked_at',
+            'refunded_at',
+            'created_at',
+            'updated_at',
+        ]
 
 
