@@ -19,6 +19,8 @@ const nextConfig: NextConfig = {
   transpilePackages: ["@ec/map-basemap"],
   images: {
     formats: ["image/avif", "image/webp"],
+    deviceSizes: [640, 828, 1080, 1280, 1920],
+    imageSizes: [32, 48, 96, 180, 280, 384],
     remotePatterns: [
       { protocol: "https", hostname: "**" },
       { protocol: "http", hostname: "localhost" },

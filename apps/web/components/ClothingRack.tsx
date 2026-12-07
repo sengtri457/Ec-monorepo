@@ -363,6 +363,7 @@ export default function ClothingRack({ products }: ClothingRackProps) {
                               height={dims.height}
                               alt={`${product.title} on hanger`}
                               priority={currentIdx === 0}
+                              fetchPriority={currentIdx === 0 ? "high" : undefined}
                               loading={
                                 currentIdx === 0
                                   ? undefined

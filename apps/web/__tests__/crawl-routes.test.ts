@@ -47,6 +47,13 @@ describe("robots.ts and sitemap.ts", () => {
     expect(rule.disallow).not.toContain("/tracking");
   });
 
+  it("omits legacy non-RFC-9309 host directive and caps responsive srcSet widths", () => {
+    const config = robots();
+    expect(config).not.toHaveProperty("host");
+    expect(webNextConfig.images?.deviceSizes).toEqual([640, 828, 1080, 1280, 1920]);
+    expect(webNextConfig.images?.imageSizes).toEqual([32, 48, 96, 180, 280, 384]);
+  });
+
   it("sets X-Robots-Tag noindex headers for private and transactional routes", async () => {
     const headerEntries = (await webNextConfig.headers?.()) || [];
     const wishlistRule = headerEntries.find((entry) => entry.source === "/wishlist/:path*");
