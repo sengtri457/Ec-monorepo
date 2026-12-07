@@ -169,3 +169,23 @@ class NotificationServiceClient:
             except requests.RequestException as exc:
                 logger.warning("Failed to dispatch %s alert for %s: %s", channel, order.order_number, exc)
         return dispatched_any
+
+
+class PaymentServiceClient:
+    @classmethod
+    def refund_order(cls, order_id: str, reason: str = '', timeout: int = 5) -> bool:
+        """
+        Triggers an idempotent refund on payment-service for a paid order.
+        """
+        url = f"{PAYMENT_SERVICE_URL.rstrip('/')}/internal/payments/order/{order_id}/refund/"
+        try:
+            response = requests.post(
+                url,
+                json={"reason": reason},
+                headers=get_internal_headers(),
+                timeout=timeout,
+            )
+            return response.status_code == 200
+        except requests.RequestException as exc:
+            logger.warning("Failed to refund payment for order %s: %s", order_id, exc)
+            return False

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from django.db import models
 from apps.core.models import TimeStampedModel, UUIDModel
 
@@ -38,6 +39,9 @@ class Payment(TimeStampedModel, UUIDModel):
     expires_at = models.DateTimeField(null=True, blank=True, db_index=True)
     last_checked_at = models.DateTimeField(null=True, blank=True)
     paid_at = models.DateTimeField(null=True, blank=True)
+    refunded_amount_usd = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    refund_reference = models.CharField(max_length=120, blank=True)
+    refunded_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = 'Payment'

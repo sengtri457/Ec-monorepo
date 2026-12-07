@@ -635,3 +635,66 @@ class TestPaymentService:
         with pytest.raises(BakongProviderError):
             BakongOpenAPIProvider.check_transaction_by_md5("abc123")
 
+    def test_internal_refund_transitions_completed_payment_to_refunded_idempotently(self, api_client):
+        order_uuid = uuid.uuid4()
+        payment = Payment.objects.create(
+            order_id=order_uuid,
+            order_number="CLO-REFUND-1",
+            payment_method="KHQR",
+            amount_usd=Decimal("55.00"),
+            amount_khr=225500,
+            status="COMPLETED",
+            paid_at=timezone.now(),
+        )
+        headers = {"HTTP_X_INTERNAL_SERVICE_KEY": "ec-internal-shared-secret-key-2026"}
+        res1 = api_client.post(
+            f"/internal/payments/order/{order_uuid}/refund/",
+            {"reason": "RMA-001"},
+            format="json",
+            **headers,
+        )
+        assert res1.status_code == status.HTTP_200_OK
+        payment.refresh_from_db()
+        assert payment.status == "REFUNDED"
+        assert payment.refunded_amount_usd == Decimal("55.00")
+        assert payment.refund_reference == "RMA-001"
+        assert payment.refunded_at is not None
+        assert payment.transactions.filter(action="REFUND_COMPLETED").exists()
+
+        # Idempotent retry returns 200 without duplicating transaction
+        res2 = api_client.post(
+            f"/internal/payments/order/{order_uuid}/refund/",
+            {"reason": "RMA-001"},
+            format="json",
+            **headers,
+        )
+        assert res2.status_code == status.HTTP_200_OK
+        assert payment.transactions.filter(action="REFUND_COMPLETED").count() == 1
+
+    def test_internal_refund_rejects_pending_or_unpaid_payment(self, api_client):
+        order_uuid = uuid.uuid4()
+        Payment.objects.create(
+            order_id=order_uuid,
+            order_number="CLO-PENDING-REF",
+            payment_method="KHQR",
+            amount_usd=Decimal("30.00"),
+            status="PENDING",
+        )
+        resp = api_client.post(
+            f"/internal/payments/order/{order_uuid}/refund/",
+            {"reason": "Cancel"},
+            format="json",
+            HTTP_X_INTERNAL_SERVICE_KEY="ec-internal-shared-secret-key-2026",
+        )
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp.json()["error"]["code"] == "PAYMENT_NOT_REFUNDABLE"
+
+    def test_internal_refund_requires_internal_service_key(self, api_client):
+        order_uuid = uuid.uuid4()
+        resp = api_client.post(
+            f"/internal/payments/order/{order_uuid}/refund/",
+            {"reason": "Unauthorized"},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_403_FORBIDDEN
+

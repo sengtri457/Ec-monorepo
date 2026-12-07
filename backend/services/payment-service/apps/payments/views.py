@@ -630,3 +630,62 @@ class KHQRGenerateView(APIView):
             'currency': currency,
             'amount': str(amount),
         }, status=status.HTTP_200_OK)
+
+
+class InternalOrderPaymentRefundView(APIView):
+    permission_classes = [IsInternalService]
+
+    def post(self, request, order_id):
+        reason_ref = str((request.data or {}).get('reason', '')).strip()[:120]
+        now = timezone.now()
+
+        with transaction.atomic():
+            payments = list(
+                Payment.objects.select_for_update()
+                .filter(order_id=order_id)
+                .order_by('-created_at')
+            )
+            if not payments:
+                return Response(
+                    {"error": {"code": "NOT_FOUND", "message": "Payment record not found for order."}},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+            payment = next(
+                (p for p in payments if p.status in ('COMPLETED', 'REFUNDED')),
+                payments[0],
+            )
+            if payment.status == 'REFUNDED':
+                return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_200_OK)
+
+            if payment.status != 'COMPLETED':
+                return Response(
+                    {
+                        "error": {
+                            "code": "PAYMENT_NOT_REFUNDABLE",
+                            "message": f"Payment in status {payment.status} cannot be refunded.",
+                        }
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            payment.status = 'REFUNDED'
+            payment.refunded_amount_usd = payment.amount_usd
+            payment.refund_reference = reason_ref
+            payment.refunded_at = now
+            payment.save(
+                update_fields=[
+                    'status',
+                    'refunded_amount_usd',
+                    'refund_reference',
+                    'refunded_at',
+                    'updated_at',
+                ]
+            )
+            PaymentTransaction.objects.create(
+                payment=payment,
+                action='REFUND_COMPLETED',
+                raw_data={'reason': reason_ref, 'amount_usd': str(payment.refunded_amount_usd)},
+            )
+
+        return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_200_OK)
