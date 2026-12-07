@@ -94,7 +94,7 @@
 | Task 92 | Cross-Stack Verification: `.env.example` Sync, Migrations, Full Tests & Live Smoke Checks | Complete |
 | Task 93 | Wave 1: Enforce JWT `token_type` Across Services, Align `py-common` & Speed Up `user-service` Tests | Complete |
 | Task 94 | Wave 1: Fix KHQR Refresh vs Stock Reservation Saga & Bakong Auth Error Handling | Complete |
-| Task 95 | Wave 1: Sync `Order` <-> `DeliveryShipment`, Persist `payment_method`/Thumbnails, Tokenized Rider Detail & Real Sales Series | Pending |
+| Task 95 | Wave 1: Sync `Order` <-> `DeliveryShipment`, Persist `payment_method`/Thumbnails, Tokenized Rider Detail & Real Sales Series | Complete |
 | Task 96 | Wave 1: Define `forest` Token, Unlock Guest Checkout, Prevent Duplicate KHQR Orders & Harden `KhqrModal` | Pending |
 | Task 97 | Wave 1: Fix `apps/web` Order History, Invoice Status, JWT Refresh & Antislop Hard Gate Cleanup | Pending |
 | Task 98 | Wave 1: Fix `apps/admin` Payment Filters, Inventory Pagination/Search, Real Sales Chart & Header Search | Pending |

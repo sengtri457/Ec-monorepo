@@ -1,7 +1,9 @@
+import datetime
 import hmac
 import logging
 from django.conf import settings
-from django.db.models import Q
+from django.db.models import Count, Q, Sum
+from django.db.models.functions import TruncDate
 from rest_framework import status, generics, permissions
 from rest_framework.exceptions import AuthenticationFailed, PermissionDenied
 from rest_framework.views import APIView
@@ -137,6 +139,15 @@ class CheckoutView(APIView):
                         {"error": {"code": "STOCK_CONFIRM_FAILED", "message": "Failed to confirm reserved stock for COD order."}},
                         status=status.HTTP_400_BAD_REQUEST
                     )
+            order.status = 'CONFIRMED'
+            order.save(update_fields=['status', 'updated_at'])
+            OrderStatusHistory.objects.create(
+                order=order,
+                from_status='PENDING',
+                to_status='CONFIRMED',
+                changed_by_user_id=user_id,
+                notes='COD order confirmed at checkout',
+            )
             from apps.orders.fulfillment import FulfillmentService
             FulfillmentService.create_shipment_for_order(order, payment_method='COD')
             order.refresh_from_db()
@@ -262,11 +273,12 @@ class InternalOrderStatusUpdateView(APIView):
                     )
             
             from apps.orders.fulfillment import FulfillmentService
-            FulfillmentService.create_shipment_for_order(order)
+            pay_method = order.payment_method or 'KHQR'
+            FulfillmentService.create_shipment_for_order(order, payment_method=pay_method)
 
             NotificationServiceClient.send_order_confirmation(order)
             NotificationServiceClient.notify_admin_new_order(
-                order, payment_method='KHQR', event_type='ORDER_PAID'
+                order, payment_method=pay_method, event_type='ORDER_PAID'
             )
 
         return Response(OrderSerializer(order).data, status=status.HTTP_200_OK)
@@ -355,6 +367,21 @@ class InternalOrderExtendReservationView(APIView):
 class PublicDeliveryTrackingView(APIView):
     permission_classes = [permissions.AllowAny]
 
+    def _is_rider_or_admin(self, request, shipment: DeliveryShipment) -> bool:
+        rider_token = (
+            request.headers.get('X-Rider-Token')
+            or request.query_params.get('token')
+            or ''
+        )
+        if shipment.rider_token and rider_token and hmac.compare_digest(
+            rider_token, shipment.rider_token
+        ):
+            return True
+        try:
+            return IsAdminOrStaffUser().has_permission(request, self)
+        except (PermissionDenied, AuthenticationFailed):
+            return False
+
     def get(self, request, tracking_number):
         query_val = tracking_number.strip()
         shipment = DeliveryShipment.objects.prefetch_related('timeline').filter(
@@ -367,7 +394,11 @@ class PublicDeliveryTrackingView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        serializer = PublicDeliveryShipmentSerializer(shipment)
+        serializer = (
+            DeliveryShipmentSerializer(shipment)
+            if self._is_rider_or_admin(request, shipment)
+            else PublicDeliveryShipmentSerializer(shipment)
+        )
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 class OrderDetailDeliveryView(APIView):
@@ -609,11 +640,41 @@ class AdminOrderStatusUpdateView(APIView):
                         status=status.HTTP_400_BAD_REQUEST
                     )
             from apps.orders.fulfillment import FulfillmentService
-            FulfillmentService.create_shipment_for_order(order)
+            pay_method = order.payment_method or 'KHQR'
+            FulfillmentService.create_shipment_for_order(order, payment_method=pay_method)
             NotificationServiceClient.send_order_confirmation(order)
             NotificationServiceClient.notify_admin_new_order(
-                order, payment_method='KHQR', event_type='ORDER_PAID'
+                order, payment_method=pay_method, event_type='ORDER_PAID'
             )
+
+        if 'status' in data and order.status != old_status:
+            shipment_map = {
+                'SHIPPED': ('OUT_FOR_DELIVERY', 'Dispatched Out for Delivery'),
+                'DELIVERED': ('DELIVERED', 'Order Delivered'),
+                'CANCELLED': ('RETURNED', 'Order Cancelled & Returned'),
+            }
+            if order.status in shipment_map:
+                try:
+                    shipment = order.shipment
+                except DeliveryShipment.DoesNotExist:
+                    shipment = None
+                if shipment:
+                    target_ship_status, timeline_title = shipment_map[order.status]
+                    now = timezone.now()
+                    shipment.status = target_ship_status
+                    update_fields = ['status', 'updated_at']
+                    if target_ship_status == 'DELIVERED':
+                        shipment.delivered_at = now
+                        update_fields.append('delivered_at')
+                    shipment.save(update_fields=update_fields)
+                    DeliveryTimelineEvent.objects.create(
+                        shipment=shipment,
+                        status=target_ship_status,
+                        title=timeline_title,
+                        description=data.get('notes', '') or f"Admin updated order status to {order.status}.",
+                        location=shipment.destination_city,
+                        occurred_at=now,
+                    )
 
         if order.status == 'CANCELLED' and old_status != 'CANCELLED':
             if order.stock_reservation_id:
@@ -625,21 +686,61 @@ class AdminOrderStatusUpdateView(APIView):
 class AdminDashboardStatsView(APIView):
     permission_classes = [IsAdminOrStaffUser]
 
+    @staticmethod
+    def _build_sales_series(days: int) -> list[dict]:
+        today = timezone.localdate()
+        start_date = today - datetime.timedelta(days=days - 1)
+        start_dt = timezone.make_aware(datetime.datetime.combine(start_date, datetime.time.min))
+
+        rows = (
+            Order.objects.filter(created_at__gte=start_dt)
+            .exclude(status='CANCELLED')
+            .filter(Q(payment_status='PAID') | Q(status__in=['CONFIRMED', 'PROCESSING', 'SHIPPED', 'DELIVERED']))
+            .annotate(day=TruncDate('created_at'))
+            .values('day')
+            .annotate(revenue=Sum('total_usd'), orders=Count('id'))
+        )
+        by_day = {
+            row['day']: {
+                'revenue': float(row['revenue'] or 0),
+                'orders': int(row['orders'] or 0),
+            }
+            for row in rows
+            if row['day'] is not None
+        }
+        series = []
+        for offset in range(days):
+            d = start_date + datetime.timedelta(days=offset)
+            bucket = by_day.get(d, {'revenue': 0.0, 'orders': 0})
+            series.append({
+                'date': d.isoformat(),
+                'revenue': bucket['revenue'],
+                'orders': bucket['orders'],
+            })
+        return series
+
     def get(self, request):
-        from django.db.models import Sum
         total_revenue = Order.objects.filter(payment_status='PAID').aggregate(Sum('total_usd'))['total_usd__sum'] or 0
         total_orders = Order.objects.count()
-        pending_fulfillment = Order.objects.filter(status__in=['CONFIRMED', 'PROCESSING']).count()
+        pending_fulfillment = Order.objects.filter(
+            Q(status__in=['CONFIRMED', 'PROCESSING']) | Q(status='PENDING', payment_method='COD')
+        ).count()
         dispatched_count = Order.objects.filter(status='SHIPPED').count()
 
         recent_orders = Order.objects.select_related('shipping_method').order_by('-created_at')[:10]
+        sales_series = {
+            "7d": self._build_sales_series(7),
+            "30d": self._build_sales_series(30),
+            "90d": self._build_sales_series(90),
+        }
 
         return Response({
             "total_revenue": float(total_revenue),
             "total_orders": total_orders,
             "pending_fulfillment_count": pending_fulfillment,
             "dispatched_count": dispatched_count,
-            "recent_orders": AdminOrderListSerializer(recent_orders, many=True).data
+            "recent_orders": AdminOrderListSerializer(recent_orders, many=True).data,
+            "sales_series": sales_series,
         }, status=status.HTTP_200_OK)
 
 

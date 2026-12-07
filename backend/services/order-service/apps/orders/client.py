@@ -125,10 +125,10 @@ class NotificationServiceClient:
         headlines = {
             'NEW_ORDER_COD': 'New COD Order',
             'NEW_ORDER_PLACED': 'New Order Placed',
-            'ORDER_PAID': 'Order Paid (KHQR)',
+            'ORDER_PAID': f'Order Paid ({payment_method})',
         }
         headline = headlines.get(event_type, 'New Order')
-        subject = f"{headline} — {order.order_number}"
+        subject = f"{headline}: {order.order_number}"
         summary = (
             f"Order: {order.order_number}\n"
             f"Customer: {order.customer_name} ({order.customer_phone})\n"

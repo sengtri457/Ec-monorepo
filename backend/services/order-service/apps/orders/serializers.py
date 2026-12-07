@@ -20,6 +20,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
             'id',
             'variant_id',
             'product_title',
+            'product_thumbnail',
             'sku',
             'size',
             'color',
@@ -57,6 +58,7 @@ class OrderSerializer(serializers.ModelSerializer):
             'total_khr',
             'status',
             'payment_status',
+            'payment_method',
             'tracking_number',
             'order_notes',
             'items',
@@ -67,6 +69,7 @@ class CheckoutItemInputSerializer(serializers.Serializer):
     variant_id = serializers.IntegerField()
     quantity = serializers.IntegerField(min_value=1)
     product_title = serializers.CharField(required=False, default='Product')
+    product_thumbnail = serializers.CharField(required=False, allow_blank=True, default='')
     sku = serializers.CharField(required=False, default='SKU')
     size = serializers.CharField(required=False, allow_blank=True, default='')
     color = serializers.CharField(required=False, allow_blank=True, default='')
@@ -201,6 +204,7 @@ class AdminOrderListSerializer(serializers.ModelSerializer):
             'total_khr',
             'status',
             'payment_status',
+            'payment_method',
             'shipping_method_name',
             'items_count',
             'created_at',

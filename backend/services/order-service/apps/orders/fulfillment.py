@@ -164,7 +164,7 @@ class FulfillmentService:
             title=confirm_title,
             description=confirm_desc,
             location="Toul Kork Central Fulfillment Hub" if is_cod else "Phnom Penh Digital Clearing",
-            occurred_at=now - timedelta(minutes=5)
+            occurred_at=now
         )
 
         DeliveryTimelineEvent.objects.create(

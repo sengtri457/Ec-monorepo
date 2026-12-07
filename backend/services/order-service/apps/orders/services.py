@@ -65,12 +65,14 @@ class CheckoutService:
                             )
                         unit_price = Decimal(str(auth_item['unit_price']))
                         product_title = auth_item.get('product_title') or item.get('product_title', 'Product')
+                        product_thumbnail = auth_item.get('product_thumbnail') or item.get('product_thumbnail', '')
                         sku = auth_item.get('sku') or item.get('sku', f"SKU-{variant_id}")
                         size = auth_item.get('size', item.get('size', ''))
                         color = auth_item.get('color', item.get('color', ''))
                     else:
                         unit_price = Decimal(str(item.get('unit_price', '19.99')))
                         product_title = item.get('product_title', 'Product')
+                        product_thumbnail = item.get('product_thumbnail', '')
                         sku = item.get('sku', f"SKU-{variant_id}")
                         size = item.get('size', '')
                         color = item.get('color', '')
@@ -83,6 +85,7 @@ class CheckoutService:
                         'unit_price': unit_price,
                         'line_total': line_total,
                         'product_title': product_title,
+                        'product_thumbnail': product_thumbnail or '',
                         'sku': sku,
                         'size': size,
                         'color': color,
@@ -119,6 +122,7 @@ class CheckoutService:
                     total_usd=total_usd,
                     status='PENDING',
                     payment_status='UNPAID',
+                    payment_method=(customer_data.get('payment_method') or 'KHQR').upper(),
                     order_notes=customer_data.get('order_notes', '')
                 )
 
@@ -128,6 +132,7 @@ class CheckoutService:
                         order=order,
                         variant_id=item['variant_id'],
                         product_title=item['product_title'],
+                        product_thumbnail=item['product_thumbnail'],
                         sku=item['sku'],
                         size=item['size'],
                         color=item['color'],

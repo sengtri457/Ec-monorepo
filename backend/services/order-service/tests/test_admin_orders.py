@@ -224,3 +224,59 @@ class TestAdminOrders:
         assert res.data['error']['code'] == 'ORDER_ALREADY_CANCELLED'
         order.refresh_from_db()
         assert order.status == "CANCELLED"
+
+    def test_admin_status_transition_syncs_delivery_shipment_and_timeline(self, api_client, shipping_method):
+        from apps.orders.fulfillment import FulfillmentService
+
+        order = Order.objects.create(
+            order_number="ORD-TEST-SYNC-1",
+            customer_name="Sync Customer",
+            customer_email="sync@example.com",
+            customer_phone="012555111",
+            city_province="Phnom Penh",
+            street_address="St 310",
+            shipping_method=shipping_method,
+            subtotal=Decimal("40.00"),
+            shipping_cost=Decimal("2.50"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("42.50"),
+            status="PROCESSING",
+            payment_status="PAID",
+        )
+        shipment = FulfillmentService.create_shipment_for_order(order)
+        assert shipment.status == "PACKED"
+
+        resp = api_client.patch(
+            f"/api/v1/orders/admin/{order.order_number}/status/",
+            {"status": "DELIVERED", "notes": "Delivered by rider"},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_200_OK
+        shipment.refresh_from_db()
+        assert shipment.status == "DELIVERED"
+        assert shipment.delivered_at is not None
+        assert shipment.timeline.filter(status="DELIVERED").exists()
+
+    def test_admin_dashboard_stats_returns_real_sales_series(self, api_client, shipping_method):
+        Order.objects.create(
+            order_number="ORD-TEST-SERIES-1",
+            customer_name="Series User",
+            customer_email="series@example.com",
+            customer_phone="012444555",
+            city_province="Phnom Penh",
+            street_address="St 51",
+            shipping_method=shipping_method,
+            subtotal=Decimal("60.00"),
+            shipping_cost=Decimal("0.00"),
+            tax=Decimal("0.00"),
+            total_usd=Decimal("60.00"),
+            status="CONFIRMED",
+            payment_status="PAID",
+        )
+        resp = api_client.get("/api/v1/orders/admin/stats/")
+        assert resp.status_code == status.HTTP_200_OK
+        data = resp.json()
+        assert "sales_series" in data
+        assert set(data["sales_series"].keys()) == {"7d", "30d", "90d"}
+        assert len(data["sales_series"]["7d"]) == 7
+        assert sum(pt["revenue"] for pt in data["sales_series"]["7d"]) >= 60.0

@@ -43,6 +43,12 @@ class Order(TimeStampedModel, UUIDModel):
         ('REFUNDED', 'Refunded'),
     )
 
+    PAYMENT_METHOD_CHOICES = (
+        ('KHQR', 'Bakong KHQR'),
+        ('COD', 'Cash on Delivery'),
+        ('CARD', 'Card'),
+    )
+
     order_number = models.CharField(max_length=50, unique=True, db_index=True)
     user_id = models.IntegerField(null=True, blank=True, db_index=True)
     guest_access_token = models.CharField(
@@ -103,6 +109,7 @@ class Order(TimeStampedModel, UUIDModel):
     # Status tracking
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default='PENDING')
     payment_status = models.CharField(max_length=30, choices=PAYMENT_STATUS_CHOICES, default='UNPAID')
+    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default='KHQR')
     tracking_number = models.CharField(max_length=64, blank=True)
     order_notes = models.TextField(blank=True)
 
@@ -140,6 +147,7 @@ class OrderItem(TimeStampedModel):
 
     # Point-in-time Snapshot
     product_title = models.CharField(max_length=255)
+    product_thumbnail = models.CharField(max_length=500, blank=True)
     sku = models.CharField(max_length=64)
     size = models.CharField(max_length=30, blank=True)
     color = models.CharField(max_length=60, blank=True)

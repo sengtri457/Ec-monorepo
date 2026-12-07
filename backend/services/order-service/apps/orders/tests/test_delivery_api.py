@@ -118,3 +118,16 @@ class DeliveryAPITestCase(TestCase):
         )
         self.assertEqual(internal_res.status_code, status.HTTP_200_OK)
 
+    def test_tracking_view_returns_recipient_pii_only_with_valid_rider_token(self):
+        anon = self.client.get(f"/api/v1/orders/tracking/{self.shipment.tracking_number}/")
+        self.assertEqual(anon.status_code, status.HTTP_200_OK)
+        self.assertNotIn("recipient_phone", anon.json())
+
+        rider = self.client.get(
+            f"/api/v1/orders/tracking/{self.shipment.tracking_number}/",
+            HTTP_X_RIDER_TOKEN=self.shipment.rider_token,
+        )
+        self.assertEqual(rider.status_code, status.HTTP_200_OK)
+        self.assertEqual(rider.json()["recipient_phone"], self.shipment.recipient_phone)
+        self.assertEqual(rider.json()["recipient_name"], self.shipment.recipient_name)
+
