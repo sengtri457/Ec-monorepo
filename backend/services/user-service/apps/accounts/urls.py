@@ -5,6 +5,9 @@ from apps.accounts.views import (
     AdminLoginView,
     GoogleAuthView,
     RefreshTokenView,
+    ChangePasswordView,
+    PasswordResetRequestView,
+    PasswordResetConfirmView,
     CurrentUserView,
     UserDetailView,
     AddressListCreateView,
@@ -22,6 +25,9 @@ urlpatterns = [
     path('api/v1/auth/admin/login/', AdminLoginView.as_view(), name='auth-admin-login'),
     path('api/v1/auth/google/', GoogleAuthView.as_view(), name='auth-google'),
     path('api/v1/auth/refresh/', RefreshTokenView.as_view(), name='auth-refresh'),
+    path('api/v1/auth/password/change/', ChangePasswordView.as_view(), name='auth-password-change'),
+    path('api/v1/auth/password/reset-request/', PasswordResetRequestView.as_view(), name='auth-password-reset-request'),
+    path('api/v1/auth/password/reset-confirm/', PasswordResetConfirmView.as_view(), name='auth-password-reset-confirm'),
 
     # Users
     path('api/v1/users/me/', CurrentUserView.as_view(), name='user-me'),

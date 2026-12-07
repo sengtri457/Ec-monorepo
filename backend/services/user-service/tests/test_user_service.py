@@ -264,3 +264,83 @@ class TestUserService:
         )
         assert response.status_code == status.HTTP_400_BAD_REQUEST
 
+    def test_change_password_requires_correct_current_password_and_updates_hash(self, auth_client):
+        client, user = auth_client
+
+        bad = client.post(
+            '/api/v1/auth/password/change/',
+            {"current_password": "wrongpassword", "new_password": "newpassword123"},
+            format='json',
+        )
+        assert bad.status_code == status.HTTP_400_BAD_REQUEST
+
+        short = client.post(
+            '/api/v1/auth/password/change/',
+            {"current_password": "password123", "new_password": "short"},
+            format='json',
+        )
+        assert short.status_code == status.HTTP_400_BAD_REQUEST
+
+        ok = client.post(
+            '/api/v1/auth/password/change/',
+            {"current_password": "password123", "new_password": "newpassword123"},
+            format='json',
+        )
+        assert ok.status_code == status.HTTP_200_OK
+        user.refresh_from_db()
+        assert user.check_password("newpassword123")
+
+    def test_password_reset_request_returns_generic_200_for_unknown_email(self, api_client, create_user):
+        unknown_res = api_client.post(
+            '/api/v1/auth/password/reset-request/',
+            {"email": "nonexistent@example.com"},
+            format='json',
+        )
+        assert unknown_res.status_code == status.HTTP_200_OK
+        assert "If an account exists" in unknown_res.json()["message"]
+
+        user = create_user(email="resetuser@example.com", username="resetuser")
+        with patch("apps.accounts.views.requests.post") as mock_post:
+            known_res = api_client.post(
+                '/api/v1/auth/password/reset-request/',
+                {"email": user.email},
+                format='json',
+            )
+        assert known_res.status_code == status.HTTP_200_OK
+        assert known_res.json() == unknown_res.json()
+        assert mock_post.called
+
+    def test_password_reset_confirm_consumes_token_once_and_rejects_reuse(self, api_client, create_user):
+        user = create_user(email="confirmuser@example.com", username="confirmuser")
+        captured = {}
+
+        def fake_post(url, json=None, headers=None, timeout=None):
+            captured["payload"] = json
+            return Mock(ok=True, status_code=200)
+
+        with patch("apps.accounts.views.requests.post", side_effect=fake_post):
+            req_res = api_client.post(
+                '/api/v1/auth/password/reset-request/',
+                {"email": user.email},
+                format='json',
+            )
+        assert req_res.status_code == status.HTTP_200_OK
+        reset_url = captured["payload"]["metadata"]["reset_url"]
+        raw_token = reset_url.split("token=")[-1]
+
+        ok_res = api_client.post(
+            '/api/v1/auth/password/reset-confirm/',
+            {"token": raw_token, "new_password": "BrandNewPassword123!"},
+            format='json',
+        )
+        assert ok_res.status_code == status.HTTP_200_OK
+        user.refresh_from_db()
+        assert user.check_password("BrandNewPassword123!")
+
+        reuse_res = api_client.post(
+            '/api/v1/auth/password/reset-confirm/',
+            {"token": raw_token, "new_password": "AnotherPassword123!"},
+            format='json',
+        )
+        assert reuse_res.status_code == status.HTTP_400_BAD_REQUEST
+

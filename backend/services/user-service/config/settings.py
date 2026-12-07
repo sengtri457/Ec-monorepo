@@ -158,3 +158,17 @@ JWT_EXPIRATION_HOURS = int(os.environ.get('JWT_EXPIRATION_HOURS', 24))
 # Google OAuth 2.0 Credentials
 GOOGLE_CLIENT_ID = os.environ.get('GOOGLE_CLIENT_ID', '').strip()
 GOOGLE_CLIENT_SECRET = os.environ.get('GOOGLE_CLIENT_SECRET', '').strip()
+
+# Internal Service-to-Service & Reset Link Configuration
+NOTIFICATION_SERVICE_URL = os.environ.get(
+    'NOTIFICATION_SERVICE_URL',
+    'http://notification-service:8000',
+).rstrip('/')
+INTERNAL_SERVICE_KEY = os.environ.get(
+    'INTERNAL_SERVICE_KEY',
+    'ec-internal-shared-secret-key-2026',
+)
+FRONTEND_SITE_URL = os.environ.get(
+    'FRONTEND_SITE_URL',
+    'http://localhost:3000',
+).rstrip('/')
