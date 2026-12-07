@@ -1,5 +1,10 @@
 import { adminApiClient } from "../adminApiClient";
-import { AdminOrderSummary, AdminOrderDetail } from "@ec/types";
+import {
+  AdminOrderSummary,
+  AdminOrderDetail,
+  AdminCourier,
+  AdminReturnRequest,
+} from "@ec/types";
 
 export interface AdminOrderListResponse {
   count: number;
@@ -41,6 +46,45 @@ export async function updateAdminOrderStatus(
   payload: OrderStatusUpdatePayload
 ): Promise<AdminOrderDetail> {
   return adminApiClient<AdminOrderDetail>(`/orders/admin/${orderNumber}/status/`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function fetchAdminCouriers(): Promise<{
+  count: number;
+  results: AdminCourier[];
+}> {
+  return adminApiClient<{ count: number; results: AdminCourier[] }>("/orders/admin/couriers/");
+}
+
+export async function assignOrderToCourier(payload: {
+  order_number: string;
+  courier_id: string;
+}): Promise<{ order: AdminOrderDetail; courier: AdminCourier }> {
+  return adminApiClient<{ order: AdminOrderDetail; courier: AdminCourier }>(
+    "/orders/admin/dispatch/assign/",
+    {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export async function fetchAdminReturns(
+  statusFilter = "ALL"
+): Promise<{ count: number; results: AdminReturnRequest[] }> {
+  const qs = statusFilter && statusFilter !== "ALL" ? `?status=${encodeURIComponent(statusFilter)}` : "";
+  return adminApiClient<{ count: number; results: AdminReturnRequest[] }>(
+    `/orders/admin/returns/${qs}`
+  );
+}
+
+export async function updateAdminReturn(
+  returnId: string,
+  payload: { status: AdminReturnRequest["status"]; admin_notes?: string }
+): Promise<AdminReturnRequest> {
+  return adminApiClient<AdminReturnRequest>(`/orders/admin/returns/${returnId}/`, {
     method: "PATCH",
     body: JSON.stringify(payload),
   });

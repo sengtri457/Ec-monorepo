@@ -12,8 +12,13 @@ import {
   X,
   CheckCircle2,
 } from "lucide-react";
-import { AdminOrderSummary } from "@ec/types";
-import { fetchAdminOrders, updateAdminOrderStatus } from "@/lib/api/ordersApi";
+import { AdminOrderSummary, AdminCourier } from "@ec/types";
+import {
+  fetchAdminOrders,
+  fetchAdminCouriers,
+  assignOrderToCourier,
+  updateAdminOrderStatus,
+} from "@/lib/api/ordersApi";
 import {
   CourierData,
   CourierTelemetryDrawer,
@@ -35,120 +40,88 @@ const FleetDispatchMap = dynamic(
   }
 );
 
-const INITIAL_COURIERS: CourierData[] = [
-  {
-    id: "cour-001",
-    courierId: "CR-082",
-    name: "Sokha Chan",
-    phone: "+855 12 345 678",
-    vehicleType: "SCOOTER",
-    plateNumber: "1AB-2345",
-    batteryPercent: 88,
-    speedKmh: 34,
-    bearing: 45,
-    latitude: 11.5585,
-    longitude: 104.9255,
-    assignedOrderNumber: "ORD-9821",
-    assignedCustomer: "Bopha Devi",
-    destinationAddress: "St 240, Daun Penh, Phnom Penh",
-  },
-  {
-    id: "cour-002",
-    courierId: "CR-104",
-    name: "Vireak Men",
-    phone: "+855 17 889 900",
-    vehicleType: "SCOOTER",
-    plateNumber: "1FK-8891",
-    batteryPercent: 65,
-    speedKmh: 28,
-    bearing: 120,
-    latitude: 11.552,
-    longitude: 104.931,
-    assignedOrderNumber: null,
-  },
-  {
-    id: "cour-003",
-    courierId: "CR-219",
-    name: "Dara Chea",
-    phone: "+855 70 554 321",
-    vehicleType: "VAN",
-    plateNumber: "2X-9944",
-    batteryPercent: 92,
-    speedKmh: 42,
-    bearing: 210,
-    latitude: 11.564,
-    longitude: 104.918,
-    assignedOrderNumber: "ORD-9818",
-    assignedCustomer: "Channary Som",
-    destinationAddress: "Mao Tse Toung Blvd, Chamkarmon, Phnom Penh",
-  },
-  {
-    id: "cour-004",
-    courierId: "CR-305",
-    name: "Sophea Kim",
-    phone: "+855 89 776 543",
-    vehicleType: "VAN",
-    plateNumber: "2B-1234",
-    batteryPercent: 78,
-    speedKmh: 18,
-    bearing: 330,
-    latitude: 11.571,
-    longitude: 104.908,
-    assignedOrderNumber: null,
-  },
-  {
-    id: "cour-005",
-    courierId: "CR-412",
-    name: "Rithy Heng",
-    phone: "+855 92 112 334",
-    vehicleType: "SCOOTER",
-    plateNumber: "1BC-5521",
-    batteryPercent: 48,
-    speedKmh: 26,
-    bearing: 90,
-    latitude: 11.549,
-    longitude: 104.938,
-    assignedOrderNumber: null,
-  },
-];
+function mapBackendCourier(c: AdminCourier): CourierData {
+  return {
+    id: c.id,
+    courierId: c.courier_code,
+    name: c.name,
+    phone: c.phone,
+    vehicleType: c.vehicle_type,
+    plateNumber: c.plate_number || "",
+    batteryPercent: Number(c.battery_percent ?? 100),
+    speedKmh: 0,
+    bearing: 0,
+    latitude: Number(c.current_lat || 11.5761),
+    longitude: Number(c.current_lng || 104.8988),
+    assignedOrderNumber: c.active_order_number || null,
+    assignedCustomer: c.active_customer_name || undefined,
+    destinationAddress: c.active_destination || undefined,
+  };
+}
 
 function DispatchContent() {
   const searchParams = useSearchParams();
   const queryOrder = searchParams.get("orderNumber");
 
-  const [couriers, setCouriers] = useState<CourierData[]>(INITIAL_COURIERS);
+  const [couriers, setCouriers] = useState<CourierData[]>([]);
   const [selectedCourierId, setSelectedCourierId] = useState<string | null>(null);
   const [pendingOrders, setPendingOrders] = useState<AdminOrderSummary[]>([]);
+  const [isLoadingFleet, setIsLoadingFleet] = useState(true);
   const [showOrdersDock, setShowOrdersDock] = useState(false);
   const [filterType, setFilterType] = useState<"ALL" | "SCOOTER" | "VAN">("ALL");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const handledQueryOrderRef = useRef<string | null>(null);
 
-  // Load real pending orders to assign
+  // Load real couriers and dispatchable orders across CONFIRMED, PROCESSING, and PENDING (COD)
   const loadPending = useCallback(async () => {
     try {
-      const res = await fetchAdminOrders({
-        status: "PROCESSING",
-        limit: 10,
-      });
-      setPendingOrders(res.results || []);
-    } catch {
-      // Fallback: fetch confirmed
-      try {
-        const res2 = await fetchAdminOrders({
-          status: "CONFIRMED",
-          limit: 10,
-        });
-        setPendingOrders(res2.results || []);
-      } catch (e) {
-        console.error("Failed to load orders for dispatch:", e);
+      const [courierRes, confirmedRes, processingRes, pendingRes] = await Promise.all([
+        fetchAdminCouriers(),
+        fetchAdminOrders({ status: "CONFIRMED", limit: 20 }),
+        fetchAdminOrders({ status: "PROCESSING", limit: 20 }),
+        fetchAdminOrders({ status: "PENDING", limit: 20 }),
+      ]);
+
+      setCouriers((courierRes.results || []).map(mapBackendCourier));
+
+      const combined = [
+        ...(processingRes.results || []),
+        ...(confirmedRes.results || []),
+        ...(pendingRes.results || []).filter(
+          (o) =>
+            (o.payment_status || o.paymentStatus || "").toUpperCase() === "PAID" ||
+            (o as { payment_method?: string }).payment_method !== "KHQR"
+        ),
+      ];
+      const uniqueMap = new Map<string, AdminOrderSummary>();
+      for (const ord of combined) {
+        const key = ord.order_number || ord.orderNumber || ord.id;
+        if (!uniqueMap.has(key)) {
+          uniqueMap.set(key, ord);
+        }
       }
+      setPendingOrders(Array.from(uniqueMap.values()));
+    } catch (e) {
+      console.error("Failed to load live dispatch fleet:", e);
+      setErrorMessage("Unable to fetch live courier fleet or dispatchable orders.");
+    } finally {
+      setIsLoadingFleet(false);
     }
   }, []);
 
   useEffect(() => {
-    loadPending();
+    void loadPending();
+  }, [loadPending]);
+
+  // Background poll every 15s while tab is visible (no simulated jitter)
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "visible") {
+        void loadPending();
+      }
+    }, 15000);
+    return () => clearInterval(interval);
   }, [loadPending]);
 
   // If orderNumber is provided in query params, initialize courier/dock selection once per queryOrder
@@ -156,73 +129,41 @@ function DispatchContent() {
     if (!queryOrder || handledQueryOrderRef.current === queryOrder) {
       return;
     }
+    if (couriers.length === 0) return;
     handledQueryOrderRef.current = queryOrder;
     const existing = couriers.find((c) => c.assignedOrderNumber === queryOrder);
     if (existing) {
-      setSelectedCourierId(existing.courierId);
+      queueMicrotask(() => setSelectedCourierId(existing.courierId));
     } else {
-      setShowOrdersDock(true);
+      queueMicrotask(() => setShowOrdersDock(true));
     }
   }, [queryOrder, couriers]);
 
-  // Live telemetry pulse animation (simulate courier movements slightly)
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setCouriers((prev) =>
-        prev.map((c) => {
-          // Slight jitter in coordinates to simulate live movement
-          const latDelta = (Math.random() - 0.5) * 0.0003;
-          const lngDelta = (Math.random() - 0.5) * 0.0003;
-          const speedDelta = Math.floor((Math.random() - 0.5) * 4);
-          const newSpeed = Math.max(12, Math.min(55, c.speedKmh + speedDelta));
+  const handleAssignOrder = async (courierCodeOrId: string, orderNum: string) => {
+    const courier = couriers.find(
+      (c) => c.courierId === courierCodeOrId || c.id === courierCodeOrId
+    );
+    if (!courier) {
+      setErrorMessage(`Courier ${courierCodeOrId} could not be resolved.`);
+      return;
+    }
 
-          return {
-            ...c,
-            latitude: Number((c.latitude + latDelta).toFixed(5)),
-            longitude: Number((c.longitude + lngDelta).toFixed(5)),
-            speedKmh: newSpeed,
-            batteryPercent: Math.max(10, c.batteryPercent),
-          };
-        })
-      );
-    }, 4000);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  const handleAssignOrder = async (courierId: string, orderNum: string) => {
     try {
-      // Update order status in backend to SHIPPED
-      await updateAdminOrderStatus(orderNum, {
-        status: "SHIPPED",
-        notes: `Dispatched to courier ${courierId}`,
+      await assignOrderToCourier({
+        order_number: orderNum,
+        courier_id: courier.id,
       });
 
-      setCouriers((prev) =>
-        prev.map((c) =>
-          c.courierId === courierId
-            ? {
-                ...c,
-                assignedOrderNumber: orderNum,
-                assignedCustomer: "Customer Delivery",
-                destinationAddress: "Phnom Penh Destination",
-              }
-            : c
-        )
-      );
-
-      setPendingOrders((prev) =>
-        prev.filter((o) => (o.order_number || o.orderNumber || o.id) !== orderNum)
-      );
-
-      setToastMessage(`Order #${orderNum} dispatched to Courier ${courierId}!`);
+      await loadPending();
+      setSelectedCourierId(courier.courierId);
+      setToastMessage(`Order #${orderNum} dispatched to ${courier.name} (${courier.courierId})!`);
       setTimeout(() => setToastMessage(null), 4000);
     } catch (err: unknown) {
       console.error("Failed to dispatch order:", err);
       const message =
         err instanceof Error && err.message
           ? err.message
-          : `Failed to dispatch #${orderNum} to ${courierId}.`;
+          : `Failed to dispatch #${orderNum} to ${courier.courierId}.`;
       setErrorMessage(message);
       setTimeout(() => setErrorMessage(null), 5000);
     }
@@ -235,19 +176,7 @@ function DispatchContent() {
         notes: "Marked delivered by dispatch coordinator",
       });
 
-      setCouriers((prev) =>
-        prev.map((c) =>
-          c.assignedOrderNumber === orderNum
-            ? {
-                ...c,
-                assignedOrderNumber: null,
-                assignedCustomer: undefined,
-                destinationAddress: undefined,
-              }
-            : c
-        )
-      );
-
+      await loadPending();
       setToastMessage(`Order #${orderNum} successfully completed and delivered!`);
       setTimeout(() => setToastMessage(null), 4000);
     } catch (err: unknown) {
@@ -489,7 +418,20 @@ function DispatchContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {filteredCouriers.map((c) => {
+              {isLoadingFleet ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-neutral-400">
+                    Loading courier fleet...
+                  </td>
+                </tr>
+              ) : filteredCouriers.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="py-8 text-center text-neutral-400">
+                    No active couriers found. Run seed_couriers to provision fleet records.
+                  </td>
+                </tr>
+              ) : (
+                filteredCouriers.map((c) => {
                 const isSelected = c.courierId === selectedCourierId;
                 return (
                   <tr
@@ -557,7 +499,8 @@ function DispatchContent() {
                     </td>
                   </tr>
                 );
-              })}
+              })
+              )}
             </tbody>
           </table>
         </div>

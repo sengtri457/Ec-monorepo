@@ -104,8 +104,8 @@
 | Task 102 | Wave 2: `order-service` Customer Self-Cancel & Returns/RMA Workflow | Complete |
 | Task 103 | Wave 2: `order-service` Persistent `Courier` Dispatch APIs & Transactional `OrderOutboxEvent` Worker | Complete |
 | Task 104 | Wave 2: `apps/web` Real Account Security, Self-Cancel/RMA Modals & Backend Cart API Sync | Complete |
-| Task 105 | Wave 2: `apps/admin` Persistent Courier Dispatch Cutover & Returns/RMA Queue | In Progress |
-| Task 106 | Wave 3: Sync Kubernetes Gateway CORS, ConfigMaps, Externalized Secrets & Outbox CronJob | Pending |
+| Task 105 | Wave 2: `apps/admin` Persistent Courier Dispatch Cutover & Returns/RMA Queue | Complete |
+| Task 106 | Wave 3: Sync Kubernetes Gateway CORS, ConfigMaps, Externalized Secrets & Outbox CronJob | In Progress |
 | Task 107 | Wave 3: Harden Kubernetes Health Probes, `RollingUpdate`, `securityContext`, `NetworkPolicy`, `HPA` & Postgres DB Isolation | Pending |
 | Task 108 | Wave 3: Align Docker Compose Runtime, Dynamic Nginx DNS & Background Reaper/Outbox Workers | Pending |
 | Task 109 | Wave 3: Fix `seed_users`, Consolidate Product Seed & Add One-Command `bootstrap-demo` Scripts | Pending |
