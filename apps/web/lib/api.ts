@@ -285,6 +285,7 @@ export async function submitOrderCheckout(payload: {
       variant_id: variantId,
       quantity: item.quantity,
       product_title: item.title,
+      product_thumbnail: item.thumbnail || "",
       sku: item.sku || `SKU-${variantId}`,
       size: item.selectedSize || "",
       color: item.selectedColor || "",
@@ -969,6 +970,21 @@ export async function syncServerCartItem(
     const res = await apiClient<{ items?: ServerCartItemPayload[] }>("/cart/items/", {
       method: "POST",
       body: JSON.stringify(item),
+    });
+    return res?.items || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function updateServerCartItem(
+  itemId: number,
+  patch: { quantity?: number; is_selected?: boolean }
+): Promise<ServerCartItemPayload[]> {
+  try {
+    const res = await apiClient<{ items?: ServerCartItemPayload[] }>(`/cart/items/${itemId}/`, {
+      method: "PATCH",
+      body: JSON.stringify(patch),
     });
     return res?.items || [];
   } catch {

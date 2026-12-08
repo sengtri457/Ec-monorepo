@@ -326,3 +326,309 @@ class TestAdminOrders:
         assert order.payment_status == "REFUNDED"
         mock_release.assert_called_once_with(res_id, allow_restock_confirmed=True)
         mock_refund.assert_called_once()
+
+    @staticmethod
+    def _make_order(shipping_method, **overrides):
+        defaults = {
+            "order_number": "ORD-FACTORY-001",
+            "customer_name": "Factory Customer",
+            "customer_email": "factory@example.com",
+            "customer_phone": "012555666",
+            "city_province": "Phnom Penh",
+            "street_address": "St 123",
+            "shipping_method": shipping_method,
+            "subtotal": Decimal("50.00"),
+            "shipping_cost": Decimal("2.50"),
+            "tax": Decimal("0.00"),
+            "total_usd": Decimal("52.50"),
+            "status": "PENDING",
+            "payment_status": "UNPAID",
+            "payment_method": "KHQR",
+        }
+        defaults.update(overrides)
+        return Order.objects.create(**defaults)
+
+    @patch('apps.orders.client.ProductServiceClient.confirm_stock', return_value=False)
+    def test_internal_status_update_rolls_back_status_and_payment_on_stock_confirm_failure(
+        self, mock_confirm, api_client, shipping_method
+    ):
+        from apps.orders.models import OrderStatusHistory
+
+        order = self._make_order(
+            shipping_method,
+            order_number="ORD-SAGA-FAIL-1",
+            stock_reservation_id="12345678-1111-2222-3333-444455556666",
+        )
+        resp = api_client.patch(
+            f"/internal/orders/{order.id}/status/",
+            {"status": "PROCESSING", "payment_status": "PAID", "notes": "Payment cleared"},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp.json()["error"]["code"] == "STOCK_CONFIRM_FAILED"
+        order.refresh_from_db()
+        assert order.status == "PENDING"
+        assert order.payment_status == "UNPAID"
+        assert OrderStatusHistory.objects.filter(order=order, to_status="PROCESSING").count() == 0
+        mock_confirm.assert_called_once_with("12345678-1111-2222-3333-444455556666")
+
+    @patch('apps.orders.client.PaymentServiceClient.refund_order', return_value=False)
+    @patch('apps.orders.client.ProductServiceClient.release_stock', return_value=True)
+    def test_admin_rma_refund_fails_closed_when_payment_refund_fails(
+        self, mock_release, mock_refund, api_client, shipping_method
+    ):
+        from apps.orders.models import ReturnRequest, OrderOutboxEvent
+
+        res_id = "12345678-aaaa-bbbb-cccc-6789abcdef99"
+        order = self._make_order(
+            shipping_method,
+            order_number="ORD-RMA-FAIL-1",
+            status="DELIVERED",
+            payment_status="PAID",
+            stock_reservation_id=res_id,
+        )
+        rma = ReturnRequest.objects.create(
+            order=order,
+            reason="Damaged seam",
+            status="RECEIVED",
+            refund_amount_usd=Decimal("52.50"),
+        )
+
+        resp = api_client.patch(
+            f"/api/v1/orders/admin/returns/{rma.id}/",
+            {"status": "REFUNDED", "admin_notes": "Attempt refund"},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_502_BAD_GATEWAY
+        assert resp.json()["error"]["code"] == "PAYMENT_REFUND_FAILED"
+        rma.refresh_from_db()
+        order.refresh_from_db()
+        assert rma.status == "RECEIVED"
+        assert rma.restocked_at is not None
+        assert rma.refunded_at is None
+        assert order.payment_status == "PAID"
+        assert not OrderOutboxEvent.objects.filter(
+            aggregate_id=str(order.id), event_type="ORDER_REFUNDED"
+        ).exists()
+        mock_release.assert_called_once_with(res_id, allow_restock_confirmed=True)
+        mock_refund.assert_called_once()
+
+    def test_admin_rma_rejects_transition_from_terminal_states(self, api_client, shipping_method):
+        from apps.orders.models import ReturnRequest
+
+        order = self._make_order(
+            shipping_method,
+            order_number="ORD-RMA-TERM-1",
+            status="DELIVERED",
+            payment_status="REFUNDED",
+        )
+        rma_refunded = ReturnRequest.objects.create(
+            order=order,
+            reason="Done",
+            status="REFUNDED",
+            refund_amount_usd=Decimal("52.50"),
+        )
+        resp = api_client.patch(
+            f"/api/v1/orders/admin/returns/{rma_refunded.id}/",
+            {"status": "APPROVED"},
+            format="json",
+        )
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp.json()["error"]["code"] == "INVALID_RMA_TRANSITION"
+
+        rma_rejected = ReturnRequest.objects.create(
+            order=order,
+            reason="No receipt",
+            status="REJECTED",
+            refund_amount_usd=Decimal("52.50"),
+        )
+        resp2 = api_client.patch(
+            f"/api/v1/orders/admin/returns/{rma_rejected.id}/",
+            {"status": "RECEIVED"},
+            format="json",
+        )
+        assert resp2.status_code == status.HTTP_400_BAD_REQUEST
+        assert resp2.json()["error"]["code"] == "INVALID_RMA_TRANSITION"
+
+    @patch('apps.orders.client.ProductServiceClient.release_stock', return_value=True)
+    def test_customer_cancel_records_jwt_user_id_in_status_history(
+        self, mock_release, shipping_method
+    ):
+        import jwt
+        from django.conf import settings
+        from apps.orders.models import OrderStatusHistory
+
+        order = self._make_order(
+            shipping_method,
+            order_number="ORD-CANCEL-UID-1",
+            user_id=77,
+            status="CONFIRMED",
+            payment_status="UNPAID",
+            stock_reservation_id="12345678-7777-8888-9999-000011112222",
+        )
+        access_token = jwt.encode(
+            {"user_id": 77, "token_type": "access"},
+            settings.JWT_SECRET_KEY,
+            algorithm="HS256",
+        )
+        client = APIClient()
+        resp = client.post(
+            f"/api/v1/orders/{order.order_number}/cancel/",
+            {"reason": "Ordered wrong size"},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {access_token}",
+        )
+        assert resp.status_code == status.HTTP_200_OK
+        history = OrderStatusHistory.objects.filter(order=order, to_status="CANCELLED").first()
+        assert history is not None
+        assert history.changed_by_user_id == 77
+        mock_release.assert_called_once()
+
+    def test_full_e2e_order_dispatch_pod_rma_outbox_lifecycle(self, api_client, shipping_method):
+        from unittest.mock import Mock
+        import jwt
+        from django.conf import settings
+        from django.core.management import call_command
+        from apps.orders.models import Courier, OrderOutboxEvent
+
+        courier = Courier.objects.create(
+            courier_code="KHM-99",
+            name="Dara Rider",
+            phone="012777888",
+            vehicle_type="SCOOTER",
+            plate_number="PP-1A-9999",
+            is_active=True,
+        )
+        user_token = jwt.encode(
+            {"user_id": 88, "token_type": "access"},
+            settings.JWT_SECRET_KEY,
+            algorithm="HS256",
+        )
+
+        # 1. Checkout creates PENDING order + ORDER_PLACED outbox event
+        reserved_id = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
+        checkout_payload = {
+            "name": "Sokha E2E",
+            "email": "sokha.e2e@example.com",
+            "phone": "012889900",
+            "city_province": "Phnom Penh",
+            "street_address": "St 310, BKK1",
+            "shipping_method": "phnom_penh_express",
+            "payment_method": "KHQR",
+            "items": [{"variant_id": 501, "quantity": 1, "unit_price": "45.00"}],
+        }
+        reserve_response = {
+            "id": reserved_id,
+            "items": [
+                {
+                    "variant_id": 501,
+                    "sku": "LNN-SHIRT-M",
+                    "product_title": "Linen Shirt",
+                    "product_thumbnail": "/collection/ctrl-blazer.webp",
+                    "size": "M",
+                    "color": "Sand",
+                    "unit_price": "45.00",
+                    "quantity": 1,
+                }
+            ],
+        }
+        cust_client = APIClient()
+        with patch('apps.orders.services.ProductServiceClient.reserve_stock', return_value=reserve_response):
+            chk_res = cust_client.post(
+                "/api/v1/orders/checkout/",
+                checkout_payload,
+                format="json",
+                HTTP_AUTHORIZATION=f"Bearer {user_token}",
+            )
+        assert chk_res.status_code == status.HTTP_201_CREATED
+        order_data = chk_res.json()["order"]
+        order_id = order_data["id"]
+        order_number = order_data["order_number"]
+        assert OrderOutboxEvent.objects.filter(aggregate_id=order_id, event_type="ORDER_PLACED").exists()
+
+        # 2. Internal payment settlement confirms stock & creates shipment + ORDER_PAID outbox event
+        with (
+            patch('apps.orders.client.ProductServiceClient.confirm_stock', return_value=True),
+            patch('apps.orders.client.NotificationServiceClient.send_order_confirmation', return_value=True),
+            patch('apps.orders.client.NotificationServiceClient.notify_admin_new_order', return_value=True),
+        ):
+            paid_res = api_client.patch(
+                f"/internal/orders/{order_id}/status/",
+                {"status": "PROCESSING", "payment_status": "PAID"},
+                format="json",
+            )
+        assert paid_res.status_code == status.HTTP_200_OK
+        assert OrderOutboxEvent.objects.filter(aggregate_id=order_id, event_type="ORDER_PAID").exists()
+
+        # 3. Admin assigns Courier -> ORDER_SHIPPED outbox + OUT_FOR_DELIVERY shipment
+        dispatch_res = api_client.post(
+            "/api/v1/orders/admin/dispatch/assign/",
+            {"order_number": order_number, "courier_id": str(courier.id)},
+            format="json",
+        )
+        assert dispatch_res.status_code == status.HTTP_200_OK
+        shipment_data = dispatch_res.json()["shipment"]
+        tracking_number = shipment_data["tracking_number"]
+        rider_token = shipment_data["rider_token"]
+        delivery_otp = shipment_data["delivery_otp"]
+        assert OrderOutboxEvent.objects.filter(aggregate_id=order_id, event_type="ORDER_SHIPPED").exists()
+
+        # 4. Rider completes delivery via POD OTP -> DELIVERED + ORDER_DELIVERED outbox
+        rider_client = APIClient()
+        pod_res = rider_client.patch(
+            f"/api/v1/orders/tracking/{tracking_number}/status/",
+            {"status": "DELIVERED", "delivery_otp": delivery_otp},
+            format="json",
+            HTTP_X_RIDER_TOKEN=rider_token,
+        )
+        assert pod_res.status_code == status.HTTP_200_OK
+        assert "delivery_otp" not in pod_res.json()
+        assert OrderOutboxEvent.objects.filter(aggregate_id=order_id, event_type="ORDER_DELIVERED").exists()
+
+        # 5. Customer opens Return / RMA and admin processes APPROVED -> RECEIVED -> REFUNDED
+        rma_create_res = cust_client.post(
+            f"/api/v1/orders/{order_number}/returns/",
+            {"reason": "Sleeve length too short"},
+            format="json",
+            HTTP_AUTHORIZATION=f"Bearer {user_token}",
+        )
+        assert rma_create_res.status_code == status.HTTP_201_CREATED
+        rma_id = rma_create_res.json()["id"]
+
+        assert api_client.patch(
+            f"/api/v1/orders/admin/returns/{rma_id}/",
+            {"status": "APPROVED"},
+            format="json",
+        ).status_code == status.HTTP_200_OK
+        assert api_client.patch(
+            f"/api/v1/orders/admin/returns/{rma_id}/",
+            {"status": "RECEIVED"},
+            format="json",
+        ).status_code == status.HTTP_200_OK
+
+        with (
+            patch('apps.orders.client.ProductServiceClient.release_stock', return_value=True),
+            patch('apps.orders.client.PaymentServiceClient.refund_order', return_value=True),
+        ):
+            refund_res = api_client.patch(
+                f"/api/v1/orders/admin/returns/{rma_id}/",
+                {"status": "REFUNDED"},
+                format="json",
+            )
+        assert refund_res.status_code == status.HTTP_200_OK
+        assert OrderOutboxEvent.objects.filter(aggregate_id=order_id, event_type="ORDER_REFUNDED").exists()
+
+        # 6. Outbox worker reschedules on 500 with next_retry_at, then marks SENT on 201
+        fail_resp = Mock(status_code=500, text="upstream down")
+        with patch('apps.orders.management.commands.process_outbox.requests.post', return_value=fail_resp):
+            call_command('process_outbox', '--limit=50')
+        events = list(OrderOutboxEvent.objects.filter(aggregate_id=order_id))
+        assert len(events) == 5
+        assert all(ev.status == "PENDING" and ev.attempts == 1 and ev.next_retry_at is not None for ev in events)
+
+        OrderOutboxEvent.objects.filter(aggregate_id=order_id).update(next_retry_at=None)
+        ok_resp = Mock(status_code=201, text="created")
+        with patch('apps.orders.management.commands.process_outbox.requests.post', return_value=ok_resp):
+            call_command('process_outbox', '--limit=50')
+        events_after = list(OrderOutboxEvent.objects.filter(aggregate_id=order_id))
+        assert all(ev.status == "SENT" and ev.next_retry_at is None for ev in events_after)

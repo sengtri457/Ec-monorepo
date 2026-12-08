@@ -1,8 +1,26 @@
-import React from "react";
+import React, { Suspense } from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-library/react";
 
 const mockPush = vi.fn();
+const mockFetchAdminOrderDetail = vi.fn();
+const mockUpdateAdminOrderStatus = vi.fn();
+
+vi.mock("next/link", () => ({
+  default: ({
+    href,
+    children,
+    ...rest
+  }: {
+    href: string;
+    children: React.ReactNode;
+    [key: string]: unknown;
+  }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockPush }),
@@ -27,11 +45,52 @@ vi.mock("@/lib/adminApiClient", () => ({
 
 vi.mock("@/lib/api/ordersApi", () => ({
   fetchAdminOrders: vi.fn().mockResolvedValue({ count: 0, results: [] }),
+  fetchAdminOrderDetail: (...args: unknown[]) => mockFetchAdminOrderDetail(...args),
+  updateAdminOrderStatus: (...args: unknown[]) => mockUpdateAdminOrderStatus(...args),
 }));
 
 import { SalesTrajectoryChart } from "@/components/dashboard/SalesTrajectoryChart";
 import AdminOrdersQueuePage from "@/app/orders/page";
+import OrderDetailPage from "@/app/orders/[orderNumber]/page";
 import { AdminHeader } from "@/components/AdminHeader";
+import type { AdminOrderDetail } from "@ec/types";
+
+const getMockAdminOrderDetail = (
+  overrides?: Partial<AdminOrderDetail>
+): AdminOrderDetail => ({
+  id: "ord-uuid-1",
+  orderNumber: "ORD-REF-1",
+  order_number: "ORD-REF-1",
+  customer: {
+    name: "Sokha",
+    email: "sokha@example.com",
+    phone: "012889900",
+    address: "St 310, Phnom Penh",
+    cityProvince: "Phnom Penh",
+    streetAddress: "St 310",
+    shippingMethod: "phnom_penh_express",
+    shippingCost: 2.5,
+    paymentMethod: "khqr",
+  },
+  customer_name: "Sokha",
+  customer_email: "sokha@example.com",
+  customer_phone: "012889900",
+  city_province: "Phnom Penh",
+  shipping_address: "St 310, Phnom Penh",
+  subtotal: 50,
+  shippingCost: 2.5,
+  tax: 0,
+  total: 52.5,
+  total_usd: 52.5,
+  totalKhr: 215250,
+  status: "delivered",
+  paymentStatus: "REFUNDED",
+  payment_status: "REFUNDED",
+  items: [],
+  statusHistory: [],
+  createdAt: "2026-12-08T00:00:00Z",
+  ...overrides,
+});
 
 describe("Admin operations controls and real analytics (Task 98)", () => {
   beforeEach(() => {
@@ -109,6 +168,49 @@ describe("Admin operations controls and real analytics (Task 98)", () => {
       const statusText = screen.getByText(/Gateway \(localhost:30080\): Connected/i);
       const pill = statusText.closest("div");
       expect(pill?.className).toContain("emerald");
+    });
+  });
+
+  it("styles PAYMENT: REFUNDED in sky blue and hides Mark Payment Paid unless UNPAID", async () => {
+    mockFetchAdminOrderDetail.mockResolvedValueOnce(
+      getMockAdminOrderDetail({ status: "delivered", paymentStatus: "REFUNDED", payment_status: "REFUNDED" })
+    );
+
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <OrderDetailPage params={Promise.resolve({ orderNumber: "ORD-REF-1" })} />
+        </Suspense>
+      );
+    });
+
+    await waitFor(() => {
+      const badge = screen.getByText(/PAYMENT:\s*REFUNDED/i);
+      expect(badge.className).toContain("sky");
+    });
+    expect(screen.queryByRole("button", { name: /Mark Payment Paid/i })).toBeNull();
+
+    cleanup();
+    mockFetchAdminOrderDetail.mockResolvedValueOnce(
+      getMockAdminOrderDetail({
+        orderNumber: "ORD-UNPAID-1",
+        order_number: "ORD-UNPAID-1",
+        status: "confirmed",
+        paymentStatus: "UNPAID",
+        payment_status: "UNPAID",
+      })
+    );
+
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <OrderDetailPage params={Promise.resolve({ orderNumber: "ORD-UNPAID-1" })} />
+        </Suspense>
+      );
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Mark Payment Paid/i })).toBeTruthy();
     });
   });
 });

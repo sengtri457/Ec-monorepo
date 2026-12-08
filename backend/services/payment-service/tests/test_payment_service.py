@@ -698,3 +698,66 @@ class TestPaymentService:
         )
         assert resp.status_code == status.HTTP_403_FORBIDDEN
 
+    @patch('apps.payments.views.OrderServiceClient.get_order_summary')
+    def test_payment_create_extends_reservation_before_rotating_expired_khqr(
+        self, mock_summary, api_client
+    ):
+        order_uuid = uuid.uuid4()
+        mock_summary.return_value = {
+            "id": str(order_uuid),
+            "order_number": "CLO-CREATE-EXT-1",
+            "user_id": None,
+            "guest_access_token": "tok-create-ext",
+            "total_usd": "30.00",
+            "total_khr": 123000,
+            "payment_status": "UNPAID",
+            "status": "PENDING",
+        }
+        initial_payload = "00020101021229180014clothes@abaa5999old"
+        payment = Payment.objects.create(
+            order_id=order_uuid,
+            order_number="CLO-CREATE-EXT-1",
+            payment_method="KHQR",
+            amount_usd=Decimal("30.00"),
+            amount_khr=123000,
+            status="EXPIRED",
+            khqr_payload=initial_payload,
+            khqr_md5="old-md5-create-ext",
+            expires_at=timezone.now() - datetime.timedelta(minutes=5),
+        )
+
+        # 1. When stock reservation cannot be extended/re-reserved -> 409 STOCK_UNAVAILABLE, no QR rotation
+        with patch(
+            'apps.payments.views.OrderServiceClient.extend_order_reservation',
+            return_value=(False, "STOCK_UNAVAILABLE"),
+        ):
+            fail_res = api_client.post(
+                "/api/v1/payments/",
+                {"order_id": str(order_uuid), "payment_method": "KHQR", "amount_usd": "30.00"},
+                format="json",
+                HTTP_X_ORDER_TOKEN="tok-create-ext",
+            )
+        assert fail_res.status_code == status.HTTP_409_CONFLICT
+        assert fail_res.json()["error"]["code"] == "STOCK_UNAVAILABLE"
+        payment.refresh_from_db()
+        assert payment.status == "EXPIRED"
+        assert payment.khqr_payload == initial_payload
+
+        # 2. When extension succeeds -> 200 PENDING with rotated QR and future expires_at
+        with patch(
+            'apps.payments.views.OrderServiceClient.extend_order_reservation',
+            return_value=(True, "OK"),
+        ) as mock_extend:
+            ok_res = api_client.post(
+                "/api/v1/payments/",
+                {"order_id": str(order_uuid), "payment_method": "KHQR", "amount_usd": "30.00"},
+                format="json",
+                HTTP_X_ORDER_TOKEN="tok-create-ext",
+            )
+        assert ok_res.status_code == status.HTTP_200_OK
+        mock_extend.assert_called_once()
+        data = ok_res.json()
+        assert data["status"] == "PENDING"
+        assert data["is_expired"] is False
+        assert data["khqr_payload"] != initial_payload
+

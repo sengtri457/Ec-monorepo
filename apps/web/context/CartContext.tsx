@@ -15,6 +15,7 @@ import { getStorageItem, setStorageItem } from "@/lib/storage";
 import {
   fetchServerCart,
   syncServerCartItem,
+  updateServerCartItem,
   removeServerCartItem,
 } from "@/lib/api";
 
@@ -394,7 +395,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateQty = useCallback((idOrProductId: string | number, quantity: number, maxStock?: number) => {
+    const target = itemsRef.current.find((i) => matchesItem(i, idOrProductId));
     dispatch({ type: "UPDATE_QTY", payload: { idOrProductId, quantity, maxStock } });
+    const hasToken =
+      typeof window !== "undefined" && Boolean(window.localStorage.getItem("clothes_auth_token"));
+    if (hasToken && target?.variantId) {
+      const serverId = serverItemIdByVariantRef.current.get(target.variantId);
+      if (serverId) {
+        if (quantity <= 0) {
+          serverItemIdByVariantRef.current.delete(target.variantId);
+          void removeServerCartItem(serverId);
+        } else {
+          const effectiveMax = maxStock ?? target.maxStock;
+          const clampedQty = effectiveMax !== undefined && quantity > effectiveMax ? effectiveMax : quantity;
+          void updateServerCartItem(serverId, { quantity: clampedQty });
+        }
+      }
+    }
   }, []);
 
   const clearCart = useCallback(() => {

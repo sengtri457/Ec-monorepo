@@ -27,6 +27,7 @@ from apps.orders.serializers import (
     OrderStatusUpdateSerializer,
     DeliveryShipmentSerializer,
     AdminDeliveryShipmentSerializer,
+    RiderDeliveryShipmentSerializer,
     PublicDeliveryShipmentSerializer,
     RiderLocationUpdateSerializer,
     RiderStatusUpdateSerializer,
@@ -254,11 +255,19 @@ class InternalOrderStatusUpdateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if 'status' in data:
-            order.status = data['status']
-        if 'payment_status' in data:
-            order.payment_status = data['payment_status']
+        target_status = data.get('status', old_status)
+        target_payment_status = data.get('payment_status', old_payment_status)
+        transitioning_to_paid = (target_payment_status == 'PAID' and old_payment_status != 'PAID')
 
+        if transitioning_to_paid and order.stock_reservation_id:
+            if not ProductServiceClient.confirm_stock(str(order.stock_reservation_id)):
+                return Response(
+                    {"error": {"code": "STOCK_CONFIRM_FAILED", "message": "Failed to confirm reserved stock for order."}},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        order.status = target_status
+        order.payment_status = target_payment_status
         order.save(update_fields=['status', 'payment_status', 'updated_at'])
 
         if 'status' in data and data['status'] != old_status:
@@ -270,17 +279,8 @@ class InternalOrderStatusUpdateView(APIView):
                 notes=data.get('notes', 'Internal service status update')
             )
 
-        # On successful payment, confirm stock deduction, provision delivery shipment, and dispatch customer notification
-        if order.payment_status == 'PAID' and old_payment_status != 'PAID':
-            if order.stock_reservation_id:
-                if not ProductServiceClient.confirm_stock(str(order.stock_reservation_id)):
-                    order.payment_status = old_payment_status
-                    order.save(update_fields=['payment_status', 'updated_at'])
-                    return Response(
-                        {"error": {"code": "STOCK_CONFIRM_FAILED", "message": "Failed to confirm reserved stock for order."}},
-                        status=status.HTTP_400_BAD_REQUEST
-                    )
-            
+        # On successful payment, provision delivery shipment and dispatch customer notification
+        if transitioning_to_paid:
             from apps.orders.fulfillment import FulfillmentService
             pay_method = order.payment_method or 'KHQR'
             FulfillmentService.create_shipment_for_order(order, payment_method=pay_method)
@@ -379,6 +379,13 @@ class InternalOrderExtendReservationView(APIView):
             status=status.HTTP_200_OK,
         )
 
+def _is_staff_or_admin(request, view) -> bool:
+    try:
+        return IsAdminOrStaffUser().has_permission(request, view)
+    except (PermissionDenied, AuthenticationFailed):
+        return False
+
+
 def _is_rider_or_admin_authorized(request, view, shipment: DeliveryShipment) -> bool:
     received_rider_token = (
         request.headers.get('X-Rider-Token')
@@ -389,10 +396,7 @@ def _is_rider_or_admin_authorized(request, view, shipment: DeliveryShipment) -> 
         received_rider_token, shipment.rider_token
     ):
         return True
-    try:
-        return IsAdminOrStaffUser().has_permission(request, view)
-    except (PermissionDenied, AuthenticationFailed):
-        return False
+    return _is_staff_or_admin(request, view)
 
 
 class PublicDeliveryTrackingView(APIView):
@@ -413,11 +417,12 @@ class PublicDeliveryTrackingView(APIView):
                 status=status.HTTP_404_NOT_FOUND
             )
 
-        serializer = (
-            DeliveryShipmentSerializer(shipment)
-            if self._is_rider_or_admin(request, shipment)
-            else PublicDeliveryShipmentSerializer(shipment)
-        )
+        if _is_staff_or_admin(request, self):
+            serializer = DeliveryShipmentSerializer(shipment)
+        elif self._is_rider_or_admin(request, shipment):
+            serializer = RiderDeliveryShipmentSerializer(shipment)
+        else:
+            serializer = PublicDeliveryShipmentSerializer(shipment)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
 class OrderDetailDeliveryView(APIView):
@@ -612,7 +617,12 @@ class RiderStatusUpdateView(APIView):
                 occurred_at=now,
             )
 
-        return Response(DeliveryShipmentSerializer(shipment).data, status=status.HTTP_200_OK)
+        serializer_cls = (
+            DeliveryShipmentSerializer
+            if _is_staff_or_admin(request, self)
+            else RiderDeliveryShipmentSerializer
+        )
+        return Response(serializer_cls(shipment).data, status=status.HTTP_200_OK)
 
 class InternalShipmentStatusUpdateView(APIView):
     permission_classes = [IsInternalService]
@@ -741,11 +751,19 @@ class AdminOrderStatusUpdateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST
             )
 
-        if 'status' in data:
-            order.status = data['status']
-        if 'payment_status' in data:
-            order.payment_status = data['payment_status']
+        target_status = data.get('status', old_status)
+        target_payment = data.get('payment_status', old_payment)
+        transitioning_to_paid = (target_payment == 'PAID' and old_payment != 'PAID')
 
+        if transitioning_to_paid and order.stock_reservation_id:
+            if not ProductServiceClient.confirm_stock(str(order.stock_reservation_id)):
+                return Response(
+                    {"error": {"code": "STOCK_CONFIRM_FAILED", "message": "Failed to confirm reserved stock for order."}},
+                    status=status.HTTP_400_BAD_REQUEST
+                )
+
+        order.status = target_status
+        order.payment_status = target_payment
         order.save(update_fields=['status', 'payment_status', 'updated_at'])
 
         if ('status' in data and data['status'] != old_status) or ('payment_status' in data and data['payment_status'] != old_payment):
@@ -757,15 +775,7 @@ class AdminOrderStatusUpdateView(APIView):
                 notes=data.get('notes', 'Admin dashboard status update')
             )
 
-        if order.payment_status == 'PAID' and old_payment != 'PAID':
-            if order.stock_reservation_id:
-                if not ProductServiceClient.confirm_stock(str(order.stock_reservation_id)):
-                    order.payment_status = old_payment
-                    order.save(update_fields=['payment_status', 'updated_at'])
-                    return Response(
-                        {"error": {"code": "STOCK_CONFIRM_FAILED", "message": "Failed to confirm reserved stock for order."}},
-                        status=status.HTTP_400_BAD_REQUEST
-                    )
+        if transitioning_to_paid:
             from apps.orders.fulfillment import FulfillmentService
             pay_method = order.payment_method or 'KHQR'
             FulfillmentService.create_shipment_for_order(order, payment_method=pay_method)
@@ -914,7 +924,7 @@ class CustomerOrderCancelView(APIView):
             order.status = 'CANCELLED'
             order.save(update_fields=['status', 'updated_at'])
 
-            user_id = getattr(request.user, 'id', None) if getattr(request.user, 'is_authenticated', False) else None
+            user_id = get_current_user_id(request)
             OrderStatusHistory.objects.create(
                 order=order,
                 from_status=old_status,
@@ -1038,56 +1048,109 @@ class AdminReturnDetailView(APIView):
         new_status = serializer.validated_data['status']
         admin_notes = serializer.validated_data.get('admin_notes')
 
+        rma = ReturnRequest.objects.select_related('order').filter(id=return_id).first()
+        if not rma:
+            return Response(
+                {"error": {"code": "NOT_FOUND", "message": "Return request not found."}},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        if rma.status in ('REFUNDED', 'REJECTED') and new_status != rma.status:
+            return Response(
+                {
+                    "error": {
+                        "code": "INVALID_RMA_TRANSITION",
+                        "message": f"Cannot transition terminal return request from {rma.status} to {new_status}.",
+                    }
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        order = rma.order
+        if new_status == 'REFUNDED':
+            if not rma.restocked_at and order.stock_reservation_id:
+                restocked = ProductServiceClient.release_stock(
+                    str(order.stock_reservation_id),
+                    allow_restock_confirmed=True,
+                )
+                if not restocked:
+                    return Response(
+                        {
+                            "error": {
+                                "code": "RESTOCK_FAILED",
+                                "message": "Unable to restock reserved inventory with product-service.",
+                            }
+                        },
+                        status=status.HTTP_502_BAD_GATEWAY,
+                    )
+                rma.restocked_at = timezone.now()
+                rma.save(update_fields=['restocked_at', 'updated_at'])
+
+            if not rma.refunded_at and order.payment_status == 'PAID':
+                refunded = PaymentServiceClient.refund_order(
+                    str(order.id),
+                    reason=f"RMA:{rma.id}",
+                )
+                if not refunded:
+                    return Response(
+                        {
+                            "error": {
+                                "code": "PAYMENT_REFUND_FAILED",
+                                "message": "Unable to refund payment with payment-service.",
+                            }
+                        },
+                        status=status.HTTP_502_BAD_GATEWAY,
+                    )
+
         with transaction.atomic():
-            rma = ReturnRequest.objects.select_for_update().select_related('order').filter(id=return_id).first()
-            if not rma:
+            locked_rma = (
+                ReturnRequest.objects.select_for_update()
+                .select_related('order')
+                .filter(id=return_id)
+                .first()
+            )
+            if not locked_rma:
                 return Response(
                     {"error": {"code": "NOT_FOUND", "message": "Return request not found."}},
                     status=status.HTTP_404_NOT_FOUND,
                 )
 
-            rma.status = new_status
-            update_fields = ['status', 'updated_at']
-            if admin_notes is not None:
-                rma.admin_notes = admin_notes
-                update_fields.append('admin_notes')
-
-            order = rma.order
-            now = timezone.now()
-            if new_status == 'REFUNDED':
-                if not rma.restocked_at and order.stock_reservation_id:
-                    restocked = ProductServiceClient.release_stock(
-                        str(order.stock_reservation_id),
-                        allow_restock_confirmed=True,
-                    )
-                    if restocked:
-                        rma.restocked_at = now
-                        update_fields.append('restocked_at')
-
-                if not rma.refunded_at:
-                    if order.payment_status == 'PAID':
-                        refunded = PaymentServiceClient.refund_order(
-                            str(order.id),
-                            reason=f"RMA:{rma.id}",
-                        )
-                        if refunded:
-                            rma.refunded_at = now
-                            update_fields.append('refunded_at')
-                            order.payment_status = 'REFUNDED'
-                            order.save(update_fields=['payment_status', 'updated_at'])
-                    else:
-                        rma.refunded_at = now
-                        update_fields.append('refunded_at')
-                enqueue_order_outbox_event(
-                    order,
-                    'ORDER_REFUNDED',
-                    subject=f'Refund Processed for Order {order.order_number}',
-                    message=f'Your return/refund for order {order.order_number} has been processed.',
+            if locked_rma.status in ('REFUNDED', 'REJECTED') and new_status != locked_rma.status:
+                return Response(
+                    {
+                        "error": {
+                            "code": "INVALID_RMA_TRANSITION",
+                            "message": f"Cannot transition terminal return request from {locked_rma.status} to {new_status}.",
+                        }
+                    },
+                    status=status.HTTP_400_BAD_REQUEST,
                 )
 
-            rma.save(update_fields=update_fields)
+            locked_order = Order.objects.select_for_update().get(id=locked_rma.order_id)
+            now = timezone.now()
+            locked_rma.status = new_status
+            update_fields = ['status', 'updated_at']
+            if admin_notes is not None:
+                locked_rma.admin_notes = admin_notes
+                update_fields.append('admin_notes')
 
-        return Response(ReturnRequestSerializer(rma).data, status=status.HTTP_200_OK)
+            if new_status == 'REFUNDED':
+                if not locked_rma.refunded_at:
+                    locked_rma.refunded_at = now
+                    update_fields.append('refunded_at')
+                if locked_order.payment_status == 'PAID':
+                    locked_order.payment_status = 'REFUNDED'
+                    locked_order.save(update_fields=['payment_status', 'updated_at'])
+                enqueue_order_outbox_event(
+                    locked_order,
+                    'ORDER_REFUNDED',
+                    subject=f'Refund Processed for Order {locked_order.order_number}',
+                    message=f'Your return/refund for order {locked_order.order_number} has been processed.',
+                )
+
+            locked_rma.save(update_fields=update_fields)
+
+        return Response(ReturnRequestSerializer(locked_rma).data, status=status.HTTP_200_OK)
 
 
 class AdminCourierListCreateView(APIView):

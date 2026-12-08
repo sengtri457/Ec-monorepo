@@ -4,6 +4,7 @@ import {
   verifyPayment,
   fetchOrderDetail,
   updateRiderLocation,
+  submitOrderCheckout,
 } from "@/lib/api";
 
 describe("API token forwarding", () => {
@@ -90,5 +91,61 @@ describe("API token forwarding", () => {
     expect((firstInit?.headers as Record<string, string>)["X-Order-Token"]).toBe("guest-tok-999");
     expect(String(secondUrl)).toContain("/payments/order/11111111-2222-3333-4444-555555555555/");
     expect((secondInit?.headers as Record<string, string>)["X-Order-Token"]).toBe("guest-tok-999");
+  });
+
+  it("includes product_thumbnail in submitOrderCheckout items payload", async () => {
+    vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({
+          order: {
+            id: "ord-uuid-1",
+            order_number: "CLO-20261208-001",
+            total_usd: "45.00",
+            total_khr: 184500,
+            status: "CONFIRMED",
+            payment_status: "UNPAID",
+            guest_access_token: "tok-thumb-1",
+            created_at: "2026-12-08T00:00:00Z",
+          },
+        }),
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: async () => ({ id: "pay-thumb-1", status: "PENDING" }),
+      } as Response);
+
+    await submitOrderCheckout({
+      customer: {
+        name: "Sokha",
+        email: "sokha@example.com",
+        phone: "012889900",
+        address: "St 310, Phnom Penh",
+        cityProvince: "Phnom Penh",
+        streetAddress: "St 310",
+        shippingMethod: "phnom_penh_express",
+        shippingCost: 2.5,
+        paymentMethod: "cod",
+      },
+      items: [
+        {
+          id: "10-42-M",
+          productId: 10,
+          variantId: 42,
+          sku: "LINEN-TEE-M",
+          title: "Linen Tee",
+          price: 42.5,
+          thumbnail: "/collection/linen-tee.webp",
+          selectedSize: "M",
+          quantity: 1,
+        },
+      ],
+    });
+
+    const [, checkoutInit] = vi.mocked(globalThis.fetch).mock.calls[0];
+    const parsedBody = JSON.parse(String(checkoutInit?.body || "{}"));
+    expect(parsedBody.items[0].product_thumbnail).toBe("/collection/linen-tee.webp");
   });
 });

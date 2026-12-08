@@ -1,8 +1,23 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, cleanup, act } from "@testing-library/react";
 import KhqrModal from "@/components/KhqrModal";
 import * as api from "@/lib/api";
+
+const getMockKhqrModalProps = (
+  overrides?: Partial<React.ComponentProps<typeof KhqrModal>>
+): React.ComponentProps<typeof KhqrModal> => ({
+  isOpen: true,
+  onClose: vi.fn(),
+  onSuccess: vi.fn(),
+  paymentId: "pay-1",
+  orderNumber: "CLO-2026-001",
+  orderToken: "tok-123",
+  khqrPayload: "000201-initial",
+  amountUsd: 25,
+  amountKhr: 102500,
+  ...overrides,
+});
 
 vi.mock("@/components/BakongKhqrCard", () => ({
   default: ({ payload }: { payload: string }) => (
@@ -20,6 +35,7 @@ describe("KhqrModal payment verification, demo gating, and QR refresh", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     cleanup();
     vi.restoreAllMocks();
     if (originalDemoFlag === undefined) {
@@ -167,5 +183,38 @@ describe("KhqrModal payment verification, demo gating, and QR refresh", () => {
     );
     fireEvent.keyDown(window, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("polls checkPaymentStatus every 3s without re-triggering on every 1s countdown tick", async () => {
+    vi.useFakeTimers();
+    const checkSpy = vi.spyOn(api, "checkPaymentStatus").mockResolvedValue({
+      payment_id: "pay-poll",
+      order_number: "CLO-POLL-1",
+      status: "PENDING",
+      amount_usd: "25.00",
+      amount_khr: 102500,
+    });
+
+    const props = getMockKhqrModalProps({
+      paymentId: "pay-poll",
+      orderNumber: "CLO-POLL-1",
+      expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+    });
+
+    render(<KhqrModal {...props} />);
+
+    // Flush mount microtasks & initial immediate poll
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(checkSpy).toHaveBeenCalledTimes(1);
+
+    // Advance 3.1 seconds (3 countdown ticks + 1st 3s polling interval)
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3100);
+    });
+
+    expect(checkSpy).toHaveBeenCalledTimes(2);
   });
 });
