@@ -49,11 +49,17 @@ export default function KhqrModal({
   const [verifyError, setVerifyError] = useState<string | null>(null);
 
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const onSuccessRef = useRef(onSuccess);
   const demoPaymentEnabled = process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT === "true";
   const currentPayload =
     refreshedState && refreshedState.paymentId === paymentId
       ? refreshedState.payload
       : khqrPayload;
+  const isExpired = secondsRemaining <= 0;
+
+  useEffect(() => {
+    onSuccessRef.current = onSuccess;
+  }, [onSuccess]);
 
   const handleSimulatePayment = async () => {
     if (!paymentId || isSimulating || !demoPaymentEnabled) return;
@@ -145,17 +151,17 @@ export default function KhqrModal({
   }, [isOpen, onClose]);
 
   useEffect(() => {
-    if (!isOpen || isPaid || secondsRemaining <= 0) return;
+    if (!isOpen || isPaid || isExpired) return;
 
     const timer = setInterval(() => {
       setSecondsRemaining((prev) => (prev <= 1 ? 0 : prev - 1));
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isOpen, isPaid, secondsRemaining]);
+  }, [isOpen, isPaid, isExpired]);
 
   useEffect(() => {
-    if (!isOpen || !paymentId || isPaid || secondsRemaining <= 0) return;
+    if (!isOpen || !paymentId || isPaid || isExpired) return;
 
     const poll = async () => {
       try {
@@ -164,7 +170,7 @@ export default function KhqrModal({
           setIsPaid(true);
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           setTimeout(() => {
-            onSuccess(orderNumber);
+            onSuccessRef.current(orderNumber);
           }, 1200);
         } else if (result.status === "EXPIRED" || result.is_expired) {
           setSecondsRemaining(0);
@@ -181,7 +187,7 @@ export default function KhqrModal({
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     };
-  }, [isOpen, paymentId, isPaid, secondsRemaining, orderNumber, orderToken, onSuccess]);
+  }, [isOpen, paymentId, isPaid, isExpired, orderNumber, orderToken]);
 
   if (!isOpen) return null;
 

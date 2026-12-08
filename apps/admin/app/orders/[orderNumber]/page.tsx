@@ -162,7 +162,9 @@ export default function OrderDetailPage({
                 className={`rounded-md px-2 py-0.5 text-xs font-bold ${
                   paymentStatus === "PAID"
                     ? "bg-emerald-100 text-emerald-800"
-                    : "bg-amber-100 text-amber-800"
+                    : paymentStatus === "REFUNDED"
+                      ? "bg-sky-100 text-sky-800"
+                      : "bg-amber-100 text-amber-800"
                 }`}
               >
                 PAYMENT: {paymentStatus}
@@ -246,7 +248,7 @@ export default function OrderDetailPage({
               </button>
             )}
 
-            {paymentStatus !== "PAID" && currentStatus !== "CANCELLED" && (
+            {paymentStatus === "UNPAID" && currentStatus !== "CANCELLED" && (
               <button
                 onClick={() => handlePaymentStatusUpdate("PAID")}
                 disabled={isUpdating}

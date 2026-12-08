@@ -212,6 +212,33 @@ class PaymentCreateView(APIView):
         order_number = order_summary.get('order_number') or data.get('order_number', '')
         amount_khr = order_summary.get('total_khr') or data.get('amount_khr', 0)
 
+        existing_open_preview = Payment.objects.filter(
+            order_id=order_id,
+            status__in=('PENDING', 'EXPIRED'),
+        ).first()
+        if existing_open_preview and existing_open_preview.payment_method == 'KHQR':
+            preview_expired = existing_open_preview.status == 'EXPIRED' or (
+                existing_open_preview.expires_at is not None
+                and timezone.now() >= existing_open_preview.expires_at
+            )
+            if preview_expired:
+                try:
+                    extended, reason = OrderServiceClient.extend_order_reservation(
+                        str(order_id),
+                        ttl_minutes=_khqr_expiration_minutes(),
+                    )
+                except OrderServiceUnavailableError:
+                    return Response(
+                        {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to extend stock reservation with order-service."}},
+                        status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    )
+                if not extended:
+                    err_status = status.HTTP_409_CONFLICT if reason == "STOCK_UNAVAILABLE" else status.HTTP_400_BAD_REQUEST
+                    return Response(
+                        {"error": {"code": reason or "STOCK_UNAVAILABLE", "message": "Reserved stock is no longer available for this order."}},
+                        status=err_status,
+                    )
+
         with transaction.atomic():
             completed_payment = Payment.objects.filter(
                 order_id=order_id,

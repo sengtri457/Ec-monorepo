@@ -155,6 +155,13 @@ class AdminDeliveryShipmentSerializer(DeliveryShipmentSerializer):
         fields = DeliveryShipmentSerializer.Meta.fields + ['rider_token']
 
 
+class RiderDeliveryShipmentSerializer(DeliveryShipmentSerializer):
+    """Courier-authorized shipment payload exposing drop-off contact details but omitting delivery_otp and rider_token."""
+
+    class Meta(DeliveryShipmentSerializer.Meta):
+        fields = [f for f in DeliveryShipmentSerializer.Meta.fields if f != 'delivery_otp']
+
+
 class PublicDeliveryShipmentSerializer(serializers.ModelSerializer):
     """Sanitized shipment payload for unauthenticated tracking lookups (omits customer/driver PII)."""
     timeline = DeliveryTimelineEventSerializer(many=True, read_only=True)
@@ -184,7 +191,6 @@ class PublicDeliveryShipmentSerializer(serializers.ModelSerializer):
             'estimated_delivery_at',
             'dispatched_at',
             'delivered_at',
-            'delivery_otp',
             'proof_photo_url',
             'failure_reason',
             'timeline',

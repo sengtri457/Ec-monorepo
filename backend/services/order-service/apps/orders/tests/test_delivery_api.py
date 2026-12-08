@@ -48,6 +48,7 @@ class DeliveryAPITestCase(TestCase):
         self.assertNotIn("destination_address", data)
         self.assertNotIn("driver_phone", data)
         self.assertNotIn("rider_token", data)
+        self.assertNotIn("delivery_otp", data)
 
     def test_rider_location_stream(self):
         url = f"/api/v1/orders/tracking/{self.shipment.tracking_number}/location/"
@@ -82,6 +83,7 @@ class DeliveryAPITestCase(TestCase):
         )
         self.assertEqual(customer_res.status_code, status.HTTP_200_OK)
         self.assertNotIn("rider_token", customer_res.json())
+        self.assertEqual(customer_res.json()["delivery_otp"], self.shipment.delivery_otp)
 
         admin_res = self.client.get(
             f"/api/v1/orders/admin/{self.order.order_number}/",
@@ -91,6 +93,10 @@ class DeliveryAPITestCase(TestCase):
         self.assertEqual(
             admin_res.json()["shipment"]["rider_token"],
             self.shipment.rider_token,
+        )
+        self.assertEqual(
+            admin_res.json()["shipment"]["delivery_otp"],
+            self.shipment.delivery_otp,
         )
 
         session_spoof_res = self.client.get(
@@ -122,6 +128,7 @@ class DeliveryAPITestCase(TestCase):
         anon = self.client.get(f"/api/v1/orders/tracking/{self.shipment.tracking_number}/")
         self.assertEqual(anon.status_code, status.HTTP_200_OK)
         self.assertNotIn("recipient_phone", anon.json())
+        self.assertNotIn("delivery_otp", anon.json())
 
         rider = self.client.get(
             f"/api/v1/orders/tracking/{self.shipment.tracking_number}/",
@@ -130,6 +137,8 @@ class DeliveryAPITestCase(TestCase):
         self.assertEqual(rider.status_code, status.HTTP_200_OK)
         self.assertEqual(rider.json()["recipient_phone"], self.shipment.recipient_phone)
         self.assertEqual(rider.json()["recipient_name"], self.shipment.recipient_name)
+        self.assertNotIn("delivery_otp", rider.json())
+        self.assertNotIn("rider_token", rider.json())
 
     def test_rider_status_endpoint_requires_pod_otp_or_photo_for_delivered(self):
         # Unauthenticated / missing rider token fails closed
@@ -175,6 +184,7 @@ class DeliveryAPITestCase(TestCase):
             HTTP_X_RIDER_TOKEN=self.shipment.rider_token,
         )
         self.assertEqual(ok.status_code, status.HTTP_200_OK)
+        self.assertNotIn("delivery_otp", ok.json())
         self.shipment.refresh_from_db()
         self.order.refresh_from_db()
         self.assertEqual(self.shipment.status, "DELIVERED")
