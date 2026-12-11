@@ -1221,7 +1221,7 @@ class TestPaymentService:
     ):
         from io import StringIO
         from django.core.management import call_command
-        from apps.payments.providers import BakongCheckResult, BakongOpenAPIProvider, BakongProviderError
+        from apps.payments.providers import BakongOpenAPIProvider, BakongProviderError
 
         monkeypatch.setenv("BAKONG_API_TOKEN", "live-test-token")  # gitleaks:allow
         r200_limit = Mock(status_code=200)
