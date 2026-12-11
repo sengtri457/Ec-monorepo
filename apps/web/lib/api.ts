@@ -265,6 +265,7 @@ export interface CheckoutApiResponse {
     amount_khr: number;
     khqr_payload: string;
     khqr_md5: string;
+    merchant_name?: string;
     expires_at?: string;
     is_expired?: boolean;
     provider_reference?: string;
@@ -365,10 +366,13 @@ export async function checkPaymentStatus(
   amount_khr: number;
   khqr_payload?: string;
   khqr_md5?: string;
+  merchant_name?: string;
   expires_at?: string;
   is_expired?: boolean;
   provider_reference?: string;
   paid_at?: string;
+  verification_state?: "ok" | "provider_auth_error" | "provider_rate_limited" | "provider_unavailable" | "order_sync_error" | "demo_mode";
+  verification_message?: string;
 }> {
   return apiClient(`/payments/${paymentId}/status/`, {
     cache: "no-store",

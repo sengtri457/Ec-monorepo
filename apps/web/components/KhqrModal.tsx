@@ -13,6 +13,7 @@ interface KhqrModalProps {
   orderNumber: string;
   orderToken?: string;
   khqrPayload: string;
+  merchantName?: string;
   expiresAt?: string;
   amountUsd: number;
   amountKhr: number;
@@ -32,6 +33,7 @@ export default function KhqrModal({
   orderNumber,
   orderToken,
   khqrPayload,
+  merchantName,
   expiresAt,
   amountUsd,
   amountKhr,
@@ -45,12 +47,29 @@ export default function KhqrModal({
   } | null>(null);
   const [isPaid, setIsPaid] = useState(false);
   const [isSimulating, setIsSimulating] = useState(false);
+  const [isCheckingNow, setIsCheckingNow] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [verificationState, setVerificationState] = useState<string | null>(null);
+  const [providerWarning, setProviderWarning] = useState<string | null>(null);
+  const [liveMerchantName, setLiveMerchantName] = useState<string | undefined>(merchantName);
 
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const onSuccessRef = useRef(onSuccess);
   const demoPaymentEnabled = process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT === "true";
+  const isRateLimited = verificationState === "provider_rate_limited";
+  const isDemoMode =
+    demoPaymentEnabled &&
+    verificationState !== "ok" &&
+    verificationState !== "provider_auth_error" &&
+    verificationState !== "provider_rate_limited" &&
+    verificationState !== "provider_unavailable" &&
+    verificationState !== "order_sync_error";
+  const resolvedMerchantName =
+    liveMerchantName ||
+    merchantName ||
+    process.env.NEXT_PUBLIC_BAKONG_MERCHANT_NAME ||
+    "Clothes Apparel Co";
   const currentPayload =
     refreshedState && refreshedState.paymentId === paymentId
       ? refreshedState.payload
@@ -61,16 +80,20 @@ export default function KhqrModal({
     onSuccessRef.current = onSuccess;
   }, [onSuccess]);
 
-  const handleSimulatePayment = async () => {
-    if (!paymentId || isSimulating || !demoPaymentEnabled) return;
-    setIsSimulating(true);
+  const triggerVerification = async (mode: "demo" | "live") => {
+    if (!paymentId || isSimulating || isCheckingNow) return;
+    if (mode === "demo" && !demoPaymentEnabled) return;
+
+    const setBusy = mode === "demo" ? setIsSimulating : setIsCheckingNow;
+    setBusy(true);
     setVerifyError(null);
     try {
       await verifyPayment(paymentId, orderToken);
       setIsPaid(true);
+      setProviderWarning(null);
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
       setTimeout(() => {
-        onSuccess(orderNumber);
+        onSuccessRef.current(orderNumber);
       }, 1200);
     } catch (err) {
       const msg =
@@ -79,9 +102,12 @@ export default function KhqrModal({
           : "Payment verification failed. Please scan the QR code or try again.";
       setVerifyError(msg);
     } finally {
-      setIsSimulating(false);
+      setBusy(false);
     }
   };
+
+  const handleSimulatePayment = () => triggerVerification("demo");
+  const handleManualCheck = () => triggerVerification("live");
 
   const handleRefreshQr = async () => {
     if (!paymentId || isRefreshing) return;
@@ -93,6 +119,8 @@ export default function KhqrModal({
         setRefreshedState({ paymentId, payload: refreshed.khqr_payload });
       }
       setSecondsRemaining(computeSecondsRemaining(refreshed.expires_at, 900));
+      setVerificationState(null);
+      setProviderWarning(null);
     } catch (err) {
       const msg =
         err instanceof Error
@@ -133,11 +161,14 @@ export default function KhqrModal({
       if (cancelled) return;
       setSecondsRemaining(computeSecondsRemaining(expiresAt, 900));
       setVerifyError(null);
+      setProviderWarning(null);
+      setVerificationState(null);
+      setLiveMerchantName(merchantName);
     });
     return () => {
       cancelled = true;
     };
-  }, [isOpen, expiresAt]);
+  }, [isOpen, expiresAt, merchantName]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -161,13 +192,36 @@ export default function KhqrModal({
   }, [isOpen, isPaid, isExpired]);
 
   useEffect(() => {
-    if (!isOpen || !paymentId || isPaid || isExpired) return;
+    if (!isOpen || !paymentId || isPaid || isExpired || isRateLimited) return;
 
     const poll = async () => {
       try {
         const result = await checkPaymentStatus(paymentId, orderToken);
+        if (result.merchant_name) {
+          setLiveMerchantName(result.merchant_name);
+        }
+        if (result.verification_state) {
+          setVerificationState(result.verification_state);
+          if (
+            result.verification_state === "provider_auth_error" ||
+            result.verification_state === "provider_rate_limited" ||
+            result.verification_state === "provider_unavailable" ||
+            result.verification_state === "order_sync_error"
+          ) {
+            setProviderWarning(
+              result.verification_message ||
+                "Automatic Bakong verification is temporarily unavailable. Click 'Check Payment Status' or contact support with your order reference."
+            );
+          } else {
+            setProviderWarning(null);
+          }
+          if (result.verification_state === "provider_rate_limited" && pollIntervalRef.current) {
+            clearInterval(pollIntervalRef.current);
+          }
+        }
         if (result.status === "COMPLETED") {
           setIsPaid(true);
+          setProviderWarning(null);
           if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
           setTimeout(() => {
             onSuccessRef.current(orderNumber);
@@ -187,7 +241,7 @@ export default function KhqrModal({
     return () => {
       if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
     };
-  }, [isOpen, paymentId, isPaid, isExpired, orderNumber, orderToken]);
+  }, [isOpen, paymentId, isPaid, isExpired, isRateLimited, orderNumber, orderToken]);
 
   if (!isOpen) return null;
 
@@ -242,7 +296,7 @@ export default function KhqrModal({
             <div className="py-1">
               <BakongKhqrCard
                 payload={activePayload}
-                merchantName={process.env.NEXT_PUBLIC_BAKONG_MERCHANT_NAME || "Clothes Apparel Co"}
+                merchantName={resolvedMerchantName}
                 amount={amountUsd}
                 amountKhr={amountKhr}
                 currency="USD"
@@ -256,6 +310,15 @@ export default function KhqrModal({
             </div>
 
             <div className="space-y-2 text-xs">
+              {providerWarning && (
+                <div
+                  role="status"
+                  className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-medium text-amber-900"
+                >
+                  {providerWarning}
+                </div>
+              )}
+
               {verifyError && (
                 <div
                   role="alert"
@@ -275,7 +338,7 @@ export default function KhqrModal({
                     Scan with <strong>ABA Mobile</strong>, <strong>Wing</strong>, <strong>ACLEDA</strong>, or any Bakong app.
                   </p>
 
-                  {demoPaymentEnabled && (
+                  {isDemoMode ? (
                     <div className="pt-2">
                       <button
                         type="button"
@@ -290,6 +353,21 @@ export default function KhqrModal({
                             <span>✓</span>
                             <span>Simulate Bakong Pay (Test Mode)</span>
                           </>
+                        )}
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="pt-2">
+                      <button
+                        type="button"
+                        disabled={isCheckingNow}
+                        onClick={handleManualCheck}
+                        className="w-full py-2.5 px-3 border border-ink bg-ink hover:bg-ink-soft disabled:opacity-50 text-paper font-semibold text-xs uppercase tracking-wider rounded transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
+                      >
+                        {isCheckingNow ? (
+                          <span>Checking with NBC Bakong...</span>
+                        ) : (
+                          <span>I&apos;ve Paid — Check Payment Status</span>
                         )}
                       </button>
                     </div>

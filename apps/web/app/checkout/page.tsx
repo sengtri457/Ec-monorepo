@@ -26,6 +26,7 @@ export default function CheckoutPage() {
     orderNumber: string;
     orderToken?: string;
     payload: string;
+    merchantName?: string;
     expiresAt?: string;
     amountUsd: number;
     amountKhr: number;
@@ -60,6 +61,7 @@ export default function CheckoutPage() {
     orderNumber: string;
     orderToken?: string;
     payload: string;
+    merchantName?: string;
     expiresAt?: string;
     amountUsd: number;
     amountKhr: number;
@@ -69,6 +71,7 @@ export default function CheckoutPage() {
     orderNumber: "",
     orderToken: undefined,
     payload: "",
+    merchantName: undefined,
     expiresAt: undefined,
     amountUsd: 0,
     amountKhr: 0,
@@ -250,6 +253,7 @@ export default function CheckoutPage() {
         orderNumber: existing.orderNumber,
         orderToken: existing.orderToken,
         payload: existing.payload,
+        merchantName: existing.merchantName,
         expiresAt: existing.expiresAt,
         amountUsd: existing.amountUsd,
         amountKhr: existing.amountKhr,
@@ -285,6 +289,7 @@ export default function CheckoutPage() {
           orderNumber: orderNumber,
           orderToken: guestToken,
           payload: backendRes.payment.khqr_payload,
+          merchantName: backendRes.payment.merchant_name,
           expiresAt: backendRes.payment.expires_at,
           amountUsd: parseFloat(String(backendRes.payment.amount_usd)),
           amountKhr: backendRes.payment.amount_khr,
@@ -921,6 +926,7 @@ export default function CheckoutPage() {
         orderNumber={khqrData.orderNumber}
         orderToken={khqrData.orderToken}
         khqrPayload={khqrData.payload}
+        merchantName={khqrData.merchantName}
         expiresAt={khqrData.expiresAt}
         amountUsd={khqrData.amountUsd}
         amountKhr={khqrData.amountKhr}

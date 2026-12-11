@@ -1,4 +1,5 @@
 from decimal import Decimal
+from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 from apps.payments.models import Payment, PaymentTransaction
@@ -12,6 +13,7 @@ class CreatePaymentSerializer(serializers.Serializer):
 
 class PaymentDetailSerializer(serializers.ModelSerializer):
     is_expired = serializers.SerializerMethodField()
+    merchant_name = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
@@ -27,6 +29,7 @@ class PaymentDetailSerializer(serializers.ModelSerializer):
             'provider_reference',
             'khqr_payload',
             'khqr_md5',
+            'merchant_name',
             'expires_at',
             'is_expired',
             'paid_at',
@@ -42,6 +45,9 @@ class PaymentDetailSerializer(serializers.ModelSerializer):
         if obj.status == 'PENDING' and obj.expires_at:
             return timezone.now() >= obj.expires_at
         return False
+
+    def get_merchant_name(self, obj) -> str:
+        return getattr(settings, 'BAKONG_MERCHANT_NAME', 'Clothes Apparel Co')
 
 class PaymentTransactionSerializer(serializers.ModelSerializer):
     class Meta:
