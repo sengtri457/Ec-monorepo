@@ -155,6 +155,7 @@ BAKONG_MERCHANT_CITY = os.environ.get('BAKONG_MERCHANT_CITY', 'Phnom Penh')
 BAKONG_PHONE_NUMBER = os.environ.get('BAKONG_PHONE_NUMBER', '')
 BAKONG_API_URL = os.environ.get('BAKONG_API_URL', 'https://api-bakong.nbc.gov.kh/v1/')
 BAKONG_API_TOKEN = os.environ.get('BAKONG_API_TOKEN', '')
+BAKONG_ACCESS_TOKEN = os.environ.get('BAKONG_ACCESS_TOKEN', '')
 KHQR_EXPIRATION_MINUTES = int(os.environ.get('KHQR_EXPIRATION_MINUTES', '15'))
 BAKONG_POLL_COOLDOWN_SECONDS = int(os.environ.get('BAKONG_POLL_COOLDOWN_SECONDS', '3'))
 

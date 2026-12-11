@@ -183,6 +183,7 @@ services:
       - BAKONG_PHONE_NUMBER=${BAKONG_PHONE_NUMBER:-}
       - BAKONG_API_URL=${BAKONG_API_URL:-https://api-bakong.nbc.gov.kh/v1/}
       - BAKONG_API_TOKEN=${BAKONG_API_TOKEN:-}
+      - BAKONG_ACCESS_TOKEN=${BAKONG_ACCESS_TOKEN:-}
       - KHQR_EXPIRATION_MINUTES=${KHQR_EXPIRATION_MINUTES:-15}
       - BAKONG_POLL_COOLDOWN_SECONDS=${BAKONG_POLL_COOLDOWN_SECONDS:-3}
       - JWT_SECRET_KEY=${JWT_SECRET_KEY:-shared-jwt-secret-key-change-in-production}
@@ -298,6 +299,7 @@ services:
         NEXT_PUBLIC_GOOGLE_CLIENT_ID: ${NEXT_PUBLIC_GOOGLE_CLIENT_ID:-}
         BAKONG_ACCOUNT_ID: ${BAKONG_ACCOUNT_ID:-clothes@abaa}
         BAKONG_MERCHANT_NAME: ${BAKONG_MERCHANT_NAME:-Clothes Apparel Co}
+        NEXT_PUBLIC_BAKONG_MERCHANT_NAME: ${BAKONG_MERCHANT_NAME:-Clothes Apparel Co}
     container_name: ec-web
     profiles: ["all", "frontend"]
     restart: unless-stopped
@@ -313,6 +315,7 @@ services:
       - NEXT_PUBLIC_STORE_URL=${NEXT_PUBLIC_STORE_URL:-http://localhost:3000}
       - NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
       - NEXT_PUBLIC_ALLOW_DEMO_PAYMENT=${NEXT_PUBLIC_ALLOW_DEMO_PAYMENT:-false}
+      - NEXT_PUBLIC_BAKONG_MERCHANT_NAME=${BAKONG_MERCHANT_NAME:-Clothes Apparel Co}
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 15s
@@ -423,6 +426,52 @@ services:
       - ../../backend/services/order-service:/app
     depends_on:
       postgres:
+        condition: service_healthy
+      order-service:
+        condition: service_healthy
+    networks:
+      - ecommerce-network
+
+  # ----------------------------------------------------
+  # Background Bakong KHQR Reconciliation Worker
+  # ----------------------------------------------------
+  payment-reconciler:
+    build:
+      context: ../../backend/services/payment-service
+      dockerfile: Dockerfile
+    container_name: ec-payment-reconciler
+    restart: unless-stopped
+    command: >
+      sh -c "while true; do python manage.py reconcile_khqr_payments --min-interval-seconds 60 --grace-minutes 15 --max-age-minutes 120; sleep 60; done"
+    environment:
+      - DJANGO_DEBUG=${DJANGO_DEBUG:-True}
+      - DJANGO_SECRET_KEY=${PAYMENT_SERVICE_SECRET_KEY:-payment-service-docker-secret-key-12345}
+      - DJANGO_ALLOWED_HOSTS=${DJANGO_ALLOWED_HOSTS:-*}
+      - DB_ENGINE=django.db.backends.postgresql
+      - DB_NAME=payment_db
+      - DB_USER=payment_user
+      - DB_PASSWORD=payment_password
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - ORDER_SERVICE_URL=http://order-service:8000
+      - ALLOW_DEMO_PAYMENT_VERIFICATION=${ALLOW_DEMO_PAYMENT_VERIFICATION:-true}
+      - BAKONG_ACCOUNT_ID=${BAKONG_ACCOUNT_ID:-clothes@abaa}
+      - BAKONG_MERCHANT_NAME=${BAKONG_MERCHANT_NAME:-Clothes Apparel Co}
+      - BAKONG_MERCHANT_CITY=${BAKONG_MERCHANT_CITY:-Phnom Penh}
+      - BAKONG_PHONE_NUMBER=${BAKONG_PHONE_NUMBER:-}
+      - BAKONG_API_URL=${BAKONG_API_URL:-https://api-bakong.nbc.gov.kh/v1/}
+      - BAKONG_API_TOKEN=${BAKONG_API_TOKEN:-}
+      - BAKONG_ACCESS_TOKEN=${BAKONG_ACCESS_TOKEN:-}
+      - KHQR_EXPIRATION_MINUTES=${KHQR_EXPIRATION_MINUTES:-15}
+      - BAKONG_POLL_COOLDOWN_SECONDS=${BAKONG_POLL_COOLDOWN_SECONDS:-3}
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-shared-jwt-secret-key-change-in-production}
+      - INTERNAL_SERVICE_KEY=${INTERNAL_SERVICE_KEY:-ec-internal-shared-secret-key-2026}
+    volumes:
+      - ../../backend/services/payment-service:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      payment-service:
         condition: service_healthy
       order-service:
         condition: service_healthy

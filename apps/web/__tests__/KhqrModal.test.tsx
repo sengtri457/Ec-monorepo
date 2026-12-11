@@ -20,8 +20,8 @@ const getMockKhqrModalProps = (
 });
 
 vi.mock("@/components/BakongKhqrCard", () => ({
-  default: ({ payload }: { payload: string }) => (
-    <div data-testid="khqr-card" data-payload={payload}>
+  default: ({ payload, merchantName }: { payload: string; merchantName?: string }) => (
+    <div data-testid="khqr-card" data-payload={payload} data-merchant={merchantName || ""}>
       QR
     </div>
   ),
@@ -216,5 +216,103 @@ describe("KhqrModal payment verification, demo gating, and QR refresh", () => {
     });
 
     expect(checkSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it("displays amber warning banner when status poll reports provider_auth_error and switches to live Check Payment Status", async () => {
+    process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT = "true";
+    vi.spyOn(api, "checkPaymentStatus").mockResolvedValue({
+      payment_id: "pay-auth-err",
+      order_number: "CLO-AUTH-ERR-1",
+      status: "PENDING",
+      amount_usd: "0.01",
+      amount_khr: 41,
+      merchant_name: "SENGTREE bUN",
+      verification_state: "provider_auth_error",
+      verification_message: "Automatic Bakong verification authentication failed. Please contact support.",
+    });
+
+    render(<KhqrModal {...getMockKhqrModalProps({ paymentId: "pay-auth-err", orderNumber: "CLO-AUTH-ERR-1" })} />);
+
+    const banner = await screen.findByRole("status");
+    expect(banner.textContent).toContain("Automatic Bakong verification authentication failed");
+    expect(screen.getByTestId("khqr-card").getAttribute("data-merchant")).toBe("SENGTREE bUN");
+    expect(screen.queryByRole("button", { name: /Simulate Bakong Pay/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /Check Payment Status/i })).toBeTruthy();
+  });
+
+  it("shows live Check Payment Status button when demo mode is off, handles 402 rejection, and confirms on 200", async () => {
+    delete process.env.NEXT_PUBLIC_ALLOW_DEMO_PAYMENT;
+    vi.spyOn(api, "checkPaymentStatus").mockResolvedValue({
+      payment_id: "pay-live-1",
+      order_number: "CLO-LIVE-1",
+      status: "PENDING",
+      amount_usd: "0.01",
+      amount_khr: 41,
+      merchant_name: "Clothes Apparel Co",
+      verification_state: "ok",
+    });
+    const verifySpy = vi
+      .spyOn(api, "verifyPayment")
+      .mockRejectedValueOnce(new Error("Payment has not been received by Bakong yet."))
+      .mockResolvedValueOnce({ status: "SUCCESS" });
+
+    render(
+      <KhqrModal
+        {...getMockKhqrModalProps({
+          paymentId: "pay-live-1",
+          orderNumber: "CLO-LIVE-1",
+          orderToken: "tok-live-1",
+          merchantName: "Clothes Apparel Co",
+        })}
+      />
+    );
+
+    const checkBtn = await screen.findByRole("button", { name: /Check Payment Status/i });
+    fireEvent.click(checkBtn);
+
+    const errBanner = await screen.findByRole("alert");
+    expect(errBanner.textContent).toContain("Payment has not been received by Bakong yet.");
+    expect(verifySpy).toHaveBeenCalledWith("pay-live-1", "tok-live-1");
+
+    fireEvent.click(screen.getByRole("button", { name: /Check Payment Status/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/Payment Confirmed!/i)).toBeTruthy();
+    });
+  });
+
+  it("stops 3s auto-polling on provider_rate_limited while keeping manual Check Payment Status active", async () => {
+    vi.useFakeTimers();
+    const checkSpy = vi.spyOn(api, "checkPaymentStatus").mockResolvedValue({
+      payment_id: "pay-rl",
+      order_number: "CLO-RL-1",
+      status: "PENDING",
+      amount_usd: "0.01",
+      amount_khr: 41,
+      verification_state: "provider_rate_limited",
+      verification_message: "NBC Bakong API daily request limit reached.",
+    });
+
+    render(
+      <KhqrModal
+        {...getMockKhqrModalProps({
+          paymentId: "pay-rl",
+          orderNumber: "CLO-RL-1",
+          expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        })}
+      />
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(checkSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status").textContent).toContain("daily request limit reached");
+    expect(screen.getByRole("button", { name: /Check Payment Status/i })).toBeTruthy();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(9500);
+    });
+    expect(checkSpy).toHaveBeenCalledTimes(1);
   });
 });

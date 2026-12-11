@@ -89,3 +89,20 @@ export async function updateAdminReturn(
     body: JSON.stringify(payload),
   });
 }
+
+export async function recheckOrderBakongPayment(orderId: string): Promise<{
+  status: string;
+  message?: string;
+  payment?: Record<string, unknown>;
+}> {
+  const payment = await adminApiClient<{ id: string; status: string; payment_method?: string }>(
+    `/payments/order/${orderId}/`
+  );
+  return adminApiClient<{ status: string; message?: string; payment?: Record<string, unknown> }>(
+    `/payments/${payment.id}/verify/`,
+    {
+      method: "POST",
+      body: JSON.stringify({}),
+    }
+  );
+}

@@ -157,6 +157,7 @@ class HealthCheckView(APIView):
             "service": "payment-service",
             "status": "healthy" if db_status == "healthy" else "degraded",
             "database": db_status,
+            "bakong_token": BakongOpenAPIProvider.inspect_token_status()["status"],
             "timestamp": timezone.now().isoformat()
         }, status=status.HTTP_200_OK if db_status == "healthy" else status.HTTP_503_SERVICE_UNAVAILABLE)
 
@@ -299,6 +300,71 @@ class PaymentDetailView(APIView):
         return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_200_OK)
 
 
+def _check_and_settle_bakong(
+    payment: Payment,
+    *,
+    force: bool = False,
+    action_name: str = 'BAKONG_OPENAPI_VERIFIED',
+) -> tuple[Payment, str, str]:
+    """Query NBC Bakong OpenAPI for payment status and atomically settle if paid."""
+    if not BakongOpenAPIProvider.is_configured():
+        return payment, "demo_mode", ""
+    if not payment.khqr_md5:
+        return payment, "ok", ""
+
+    now = timezone.now()
+    cooldown = datetime.timedelta(seconds=_bakong_poll_cooldown_seconds())
+    if not force and payment.last_checked_at is not None and (now - payment.last_checked_at) < cooldown:
+        return payment, "ok", ""
+
+    payment.last_checked_at = now
+    payment.save(update_fields=['last_checked_at'])
+    try:
+        check_result = BakongOpenAPIProvider.check_transaction_by_md5(
+            payment.khqr_md5,
+            expected_amount=payment.amount_usd,
+            expected_currency='USD',
+            expected_account_id=getattr(settings, 'BAKONG_ACCOUNT_ID', ''),
+        )
+    except BakongProviderError as exc:
+        logger.warning("Bakong status poll failed for payment %s [%s]: %s", payment.id, exc.code, exc)
+        if exc.code == "BAKONG_AUTH_ERROR":
+            return (
+                payment,
+                "provider_auth_error",
+                "Automatic Bakong verification authentication failed. Click 'Check Payment Status' or contact support with your order reference.",
+            )
+        if exc.code == "BAKONG_RATE_LIMITED":
+            return (
+                payment,
+                "provider_rate_limited",
+                "NBC Bakong API daily request limit reached. Automatic checks are paused — click 'Check Payment Status' to retry manually or contact support.",
+            )
+        return (
+            payment,
+            "provider_unavailable",
+            "Unable to reach NBC Bakong verification right now. Automatic checks will keep retrying.",
+        )
+
+    if check_result.paid:
+        settled, _, sync_error = _complete_payment_and_notify(
+            payment.id,
+            action_name,
+            check_result.raw_response or {'md5': payment.khqr_md5},
+            provider_reference=check_result.provider_reference,
+            allow_re_reserve=force,
+        )
+        if sync_error or not settled:
+            return (
+                payment,
+                "order_sync_error",
+                "Payment was received by Bakong, but order synchronization failed. Retrying automatically.",
+            )
+        return settled, "ok", ""
+
+    return payment, "ok", ""
+
+
 class PaymentStatusView(APIView):
     permission_classes = [permissions.AllowAny]
 
@@ -313,37 +379,34 @@ class PaymentStatusView(APIView):
                 status=status.HTTP_503_SERVICE_UNAVAILABLE,
             )
 
+        verification_state = "ok" if BakongOpenAPIProvider.is_configured() else "demo_mode"
+        verification_message = ""
+
         if payment.status == 'PENDING' and payment.payment_method == 'KHQR':
             now = timezone.now()
             if payment.expires_at and now >= payment.expires_at:
-                payment.status = 'EXPIRED'
-                payment.save(update_fields=['status'])
-                return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_200_OK)
-
-            cooldown = datetime.timedelta(seconds=_bakong_poll_cooldown_seconds())
-            can_poll = payment.last_checked_at is None or (now - payment.last_checked_at) >= cooldown
-            if payment.khqr_md5 and BakongOpenAPIProvider.is_configured() and can_poll:
-                payment.last_checked_at = now
-                payment.save(update_fields=['last_checked_at'])
-                try:
-                    check_result = BakongOpenAPIProvider.check_transaction_by_md5(
-                        payment.khqr_md5,
-                        expected_amount=payment.amount_usd,
-                        expected_currency='USD',
+                if payment.khqr_md5 and BakongOpenAPIProvider.is_configured():
+                    payment, verification_state, verification_message = _check_and_settle_bakong(
+                        payment,
+                        force=True,
                     )
-                    if check_result.paid:
-                        settled, _, sync_error = _complete_payment_and_notify(
-                            payment.id,
-                            'BAKONG_OPENAPI_VERIFIED',
-                            check_result.raw_response or {'md5': payment.khqr_md5},
-                            provider_reference=check_result.provider_reference,
-                        )
-                        if settled and not sync_error:
-                            payment = settled
-                except BakongProviderError as exc:
-                    logger.warning("Bakong status poll failed for payment %s: %s", payment.id, exc)
+                if payment.status != 'COMPLETED':
+                    payment.status = 'EXPIRED'
+                    payment.save(update_fields=['status'])
+            else:
+                payment, verification_state, verification_message = _check_and_settle_bakong(
+                    payment,
+                    force=False,
+                )
 
-        return Response(PaymentDetailSerializer(payment).data, status=status.HTTP_200_OK)
+        return Response(
+            {
+                **PaymentDetailSerializer(payment).data,
+                "verification_state": verification_state,
+                "verification_message": verification_message,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 
 class PaymentRefreshView(APIView):
@@ -443,11 +506,16 @@ def _complete_payment_and_notify(
     action_name: str,
     raw_data: dict,
     provider_reference: str = '',
+    allow_re_reserve: bool = False,
 ) -> tuple[Payment | None, bool, str | None]:
     """
     Atomically lock and mark a payment COMPLETED, then notify order-service.
     Returns (payment, was_already_completed, error_message). Rolls back on sync failure.
     """
+    synced = False
+    re_reserve_reason = ""
+    payment = None
+
     with transaction.atomic():
         payment = Payment.objects.select_for_update().get(id=payment_id)
         if payment.status == 'COMPLETED':
@@ -467,12 +535,47 @@ def _complete_payment_and_notify(
             raw_data=raw_data,
         )
 
-        if not OrderServiceClient.notify_order_paid(
+        synced = OrderServiceClient.notify_order_paid(
             order_id=str(payment.order_id),
             payment_id=str(payment.id),
-        ):
+        )
+        if not synced and allow_re_reserve:
+            try:
+                extended, re_reserve_reason = OrderServiceClient.extend_order_reservation(
+                    str(payment.order_id),
+                    ttl_minutes=_khqr_expiration_minutes(),
+                )
+            except OrderServiceUnavailableError:
+                extended = False
+                re_reserve_reason = "ORDER_SERVICE_UNAVAILABLE"
+
+            if extended:
+                re_reserve_reason = ""
+                synced = OrderServiceClient.notify_order_paid(
+                    order_id=str(payment.order_id),
+                    payment_id=str(payment.id),
+                )
+
+        if not synced:
             transaction.set_rollback(True)
-            return None, False, "Order service synchronization failed."
+
+    if not synced:
+        if re_reserve_reason == "STOCK_UNAVAILABLE":
+            if not PaymentTransaction.objects.filter(
+                payment_id=payment_id,
+                action='BAKONG_PAID_STOCK_UNAVAILABLE',
+            ).exists():
+                PaymentTransaction.objects.create(
+                    payment_id=payment_id,
+                    action='BAKONG_PAID_STOCK_UNAVAILABLE',
+                    raw_data=raw_data,
+                )
+        err_msg = (
+            f"Order service synchronization failed ({re_reserve_reason})."
+            if re_reserve_reason
+            else "Order service synchronization failed."
+        )
+        return None, False, err_msg
 
     return payment, False, None
 
@@ -489,6 +592,8 @@ class PaymentVerifyView(APIView):
         action_name = 'VERIFIED_SUCCESSFUL' if is_internal else 'SIMULATED_DEMO_VERIFIED'
         raw_payload = request.data or {'status': 'COMPLETED', 'mode': action_name}
         provider_ref = ''
+        live_bakong = False
+        was_expired = False
 
         if not is_internal:
             live_bakong = payment_lookup.payment_method == 'KHQR' and BakongOpenAPIProvider.is_configured()
@@ -499,35 +604,76 @@ class PaymentVerifyView(APIView):
                         {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to verify order ownership."}},
                         status=status.HTTP_503_SERVICE_UNAVAILABLE,
                     )
-                if payment_lookup.status == 'EXPIRED' or (
+                was_expired = payment_lookup.status == 'EXPIRED' or (
                     payment_lookup.status == 'PENDING'
-                    and payment_lookup.expires_at
+                    and payment_lookup.expires_at is not None
                     and timezone.now() >= payment_lookup.expires_at
-                ):
-                    payment_lookup.status = 'EXPIRED'
-                    payment_lookup.save(update_fields=['status'])
-                    return Response(
-                        {"error": {"code": "PAYMENT_EXPIRED", "message": "KHQR payment session expired. Refresh QR to continue."}},
-                        status=status.HTTP_400_BAD_REQUEST,
-                    )
+                )
                 if payment_lookup.status != 'COMPLETED':
+                    if not payment_lookup.khqr_md5:
+                        if was_expired:
+                            payment_lookup.status = 'EXPIRED'
+                            payment_lookup.save(update_fields=['status'])
+                            return Response(
+                                {"error": {"code": "PAYMENT_EXPIRED", "message": "KHQR payment session expired. Refresh QR to continue."}},
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
+                        return Response(
+                            {"error": {"code": "PAYMENT_NOT_YET_RECEIVED", "message": "Payment has not been received by Bakong yet."}},
+                            status=status.HTTP_402_PAYMENT_REQUIRED,
+                        )
                     try:
                         check_result = BakongOpenAPIProvider.check_transaction_by_md5(
                             payment_lookup.khqr_md5,
                             expected_amount=payment_lookup.amount_usd,
                             expected_currency='USD',
+                            expected_account_id=getattr(settings, 'BAKONG_ACCOUNT_ID', ''),
                         )
                     except BakongProviderError as exc:
-                        logger.warning("Bakong manual verify failed for payment %s: %s", payment_lookup.id, exc)
+                        logger.warning("Bakong manual verify failed for payment %s [%s]: %s", payment_lookup.id, exc.code, exc)
+                        if exc.code == "BAKONG_AUTH_ERROR":
+                            err_msg = "Bakong API authentication failed. Please verify BAKONG_API_TOKEN."
+                        elif exc.code == "BAKONG_RATE_LIMITED":
+                            err_msg = "NBC Bakong API rate limit exceeded. Please try again later."
+                        else:
+                            err_msg = "Unable to verify transaction with NBC Bakong."
                         return Response(
-                            {"error": {"code": "BAKONG_PROVIDER_UNAVAILABLE", "message": "Unable to verify transaction with NBC Bakong."}},
+                            {"error": {"code": exc.code, "message": err_msg}},
                             status=status.HTTP_503_SERVICE_UNAVAILABLE,
                         )
                     if not check_result.paid:
+                        if was_expired:
+                            payment_lookup.status = 'EXPIRED'
+                            payment_lookup.save(update_fields=['status'])
+                            return Response(
+                                {"error": {"code": "PAYMENT_EXPIRED", "message": "KHQR payment session expired. Refresh QR to continue."}},
+                                status=status.HTTP_400_BAD_REQUEST,
+                            )
                         return Response(
                             {"error": {"code": "PAYMENT_NOT_YET_RECEIVED", "message": "Payment has not been received by Bakong yet."}},
                             status=status.HTTP_402_PAYMENT_REQUIRED,
                         )
+                    if was_expired:
+                        order_summary = auth_state if isinstance(auth_state, dict) else None
+                        if order_summary is None:
+                            try:
+                                order_summary = OrderServiceClient.get_order_summary(str(payment_lookup.order_id))
+                            except OrderServiceUnavailableError:
+                                return Response(
+                                    {"error": {"code": "ORDER_SERVICE_UNAVAILABLE", "message": "Unable to validate order status before settling expired KHQR."}},
+                                    status=status.HTTP_503_SERVICE_UNAVAILABLE,
+                                )
+                        if order_summary and (order_summary.get('status') or '').upper() == 'CANCELLED':
+                            if not payment_lookup.transactions.filter(action='BAKONG_PAID_AFTER_CANCEL').exists():
+                                PaymentTransaction.objects.create(
+                                    payment=payment_lookup,
+                                    action='BAKONG_PAID_AFTER_CANCEL',
+                                    raw_data=check_result.raw_response or {'md5': payment_lookup.khqr_md5},
+                                )
+                            return Response(
+                                {"error": {"code": "ORDER_CANCELLED_BUT_PAID", "message": "Payment was received by Bakong after the order was cancelled. Manual refund or resolution is required."}},
+                                status=status.HTTP_409_CONFLICT,
+                            )
                     action_name = 'BAKONG_OPENAPI_VERIFIED'
                     raw_payload = check_result.raw_response or {'md5': payment_lookup.khqr_md5}
                     provider_ref = check_result.provider_reference
@@ -562,6 +708,7 @@ class PaymentVerifyView(APIView):
             action_name,
             raw_payload,
             provider_reference=provider_ref,
+            allow_re_reserve=bool(not is_internal and live_bakong and was_expired),
         )
         if sync_error:
             return Response(

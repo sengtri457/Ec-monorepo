@@ -5,6 +5,7 @@ import { render, screen, fireEvent, cleanup, waitFor, act } from "@testing-libra
 const mockPush = vi.fn();
 const mockFetchAdminOrderDetail = vi.fn();
 const mockUpdateAdminOrderStatus = vi.fn();
+const mockRecheckOrderBakongPayment = vi.fn();
 
 vi.mock("next/link", () => ({
   default: ({
@@ -47,6 +48,7 @@ vi.mock("@/lib/api/ordersApi", () => ({
   fetchAdminOrders: vi.fn().mockResolvedValue({ count: 0, results: [] }),
   fetchAdminOrderDetail: (...args: unknown[]) => mockFetchAdminOrderDetail(...args),
   updateAdminOrderStatus: (...args: unknown[]) => mockUpdateAdminOrderStatus(...args),
+  recheckOrderBakongPayment: (...args: unknown[]) => mockRecheckOrderBakongPayment(...args),
 }));
 
 import { SalesTrajectoryChart } from "@/components/dashboard/SalesTrajectoryChart";
@@ -211,6 +213,61 @@ describe("Admin operations controls and real analytics (Task 98)", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("button", { name: /Mark Payment Paid/i })).toBeTruthy();
+      expect(screen.getByRole("button", { name: /Re-check with Bakong/i })).toBeTruthy();
     });
+
+    mockRecheckOrderBakongPayment.mockResolvedValueOnce({
+      status: "SUCCESS",
+      message: "Payment verified and Order Service notified.",
+    });
+    mockFetchAdminOrderDetail.mockResolvedValueOnce(
+      getMockAdminOrderDetail({
+        orderNumber: "ORD-UNPAID-1",
+        order_number: "ORD-UNPAID-1",
+        status: "processing",
+        paymentStatus: "PAID",
+        payment_status: "PAID",
+      })
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Re-check with Bakong/i }));
+    await waitFor(() => {
+      expect(mockRecheckOrderBakongPayment).toHaveBeenCalledWith("ord-uuid-1");
+      expect(screen.getByText(/Payment verified and Order Service notified/i)).toBeTruthy();
+    });
+
+    // Hidden on COD orders
+    cleanup();
+    mockFetchAdminOrderDetail.mockResolvedValueOnce(
+      getMockAdminOrderDetail({
+        orderNumber: "ORD-COD-1",
+        order_number: "ORD-COD-1",
+        status: "confirmed",
+        paymentStatus: "UNPAID",
+        payment_status: "UNPAID",
+        customer: {
+          name: "Sokha",
+          email: "sokha@example.com",
+          phone: "012889900",
+          address: "St 310, Phnom Penh",
+          cityProvince: "Phnom Penh",
+          streetAddress: "St 310",
+          shippingMethod: "phnom_penh_express",
+          shippingCost: 2.5,
+          paymentMethod: "cod",
+        },
+      })
+    );
+    await act(async () => {
+      render(
+        <Suspense fallback={null}>
+          <OrderDetailPage params={Promise.resolve({ orderNumber: "ORD-COD-1" })} />
+        </Suspense>
+      );
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("button", { name: /Mark Payment Paid/i })).toBeTruthy();
+    });
+    expect(screen.queryByRole("button", { name: /Re-check with Bakong/i })).toBeNull();
   });
 });

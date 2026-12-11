@@ -131,3 +131,10 @@
 | Task 129 | LCP & SEO: Tune Hero `fetchPriority`, Trim `next.config.ts` `srcSet` Widths & Clean `robots.ts` | Complete |
 | Task 130 | A11y 100: Fix `ClothingRack` Capsule ARIA (`group`/`aria-pressed`), Contrast & Nested `<footer>` | Complete |
 | Task 131 | Final Verification: Bundle Audit (`layout-*.js` & HTML KB), Tests, Build & Production `next start` Check | Complete |
+| Task 132 | Bakong KHQR Phase 1: Harden BakongOpenAPIProvider, Error Classification & Token Diagnostics | Complete |
+| Task 133 | Bakong KHQR Phase 2: Pre-Expiry Final Check, Poll Diagnostics & Background Reconciler | Complete |
+| Task 134 | Bakong KHQR Phase 3: Storefront KhqrModal Diagnostics/Manual Check & Admin Bakong Re-check | Complete |
+| Task 135 | Bakong KHQR Phase 4: Full Automated Tests, Docker Rebuild/Recreate & Live Token Verification | Complete |
+| Task 133 | Bakong KHQR Phase 2: Pre-Expiry Final Check, Poll Diagnostics & Background Reconciler | Pending |
+| Task 134 | Bakong KHQR Phase 3: Storefront KhqrModal Diagnostics/Manual Check & Admin Bakong Re-check | Pending |
+| Task 135 | Bakong KHQR Phase 4: Full Automated Tests, Docker Rebuild/Recreate & Live Token Verification | Pending |

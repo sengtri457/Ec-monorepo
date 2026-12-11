@@ -16,9 +16,10 @@ import {
   Copy,
   Check,
   ExternalLink,
+  RefreshCw,
 } from "lucide-react";
 import { AdminOrderDetail } from "@ec/types";
-import { fetchAdminOrderDetail, updateAdminOrderStatus } from "@/lib/api/ordersApi";
+import { fetchAdminOrderDetail, recheckOrderBakongPayment, updateAdminOrderStatus } from "@/lib/api/ordersApi";
 import { getStoreUrl } from "@/lib/adminApiClient";
 
 export default function OrderDetailPage({
@@ -32,6 +33,7 @@ export default function OrderDetailPage({
   const [order, setOrder] = useState<AdminOrderDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isUpdating, setIsUpdating] = useState(false);
+  const [isRecheckingBakong, setIsRecheckingBakong] = useState(false);
   const [statusNote, setStatusNote] = useState("");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
@@ -94,6 +96,24 @@ export default function OrderDetailPage({
     }
   };
 
+  const handleBakongRecheck = async () => {
+    const targetOrderId = (order as any)?.id || order?.id;
+    if (!targetOrderId || isRecheckingBakong) return;
+    setIsRecheckingBakong(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const res = await recheckOrderBakongPayment(String(targetOrderId));
+      await loadDetail();
+      setSuccessMessage(res.message || "Bakong transaction verified and order synchronized.");
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Unable to verify Bakong payment.";
+      setErrorMessage(msg);
+    } finally {
+      setIsRecheckingBakong(false);
+    }
+  };
+
   const formatCurrency = (val?: number | string) => {
     const num = typeof val === "string" ? parseFloat(val) : val;
     return new Intl.NumberFormat("en-US", {
@@ -134,6 +154,8 @@ export default function OrderDetailPage({
 
   const currentStatus = (order.status || "PENDING").toUpperCase();
   const paymentStatus = ((order as any).payment_status || order.paymentStatus || "PENDING").toUpperCase();
+  const orderId = (order as any).id || order.id;
+  const paymentMethod = ((order as any).payment_method || order.customer?.paymentMethod || "").toUpperCase();
   const items = (order as any).items || [];
   const statusHistory = (order as any).status_history || order.statusHistory || [];
   const shipment = (order as any).shipment || order.shipment;
@@ -249,14 +271,26 @@ export default function OrderDetailPage({
             )}
 
             {paymentStatus === "UNPAID" && currentStatus !== "CANCELLED" && (
-              <button
-                onClick={() => handlePaymentStatusUpdate("PAID")}
-                disabled={isUpdating}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer disabled:opacity-50"
-              >
-                <CreditCard className="h-3.5 w-3.5" />
-                <span>Mark Payment Paid</span>
-              </button>
+              <>
+                {orderId && (!paymentMethod || paymentMethod === "KHQR") && (
+                  <button
+                    onClick={handleBakongRecheck}
+                    disabled={isUpdating || isRecheckingBakong}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300 bg-sky-50 px-3.5 py-2 text-xs font-bold text-sky-800 hover:bg-sky-100 transition cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${isRecheckingBakong ? "animate-spin" : ""}`} />
+                    <span>{isRecheckingBakong ? "Checking Bakong..." : "Re-check with Bakong"}</span>
+                  </button>
+                )}
+                <button
+                  onClick={() => handlePaymentStatusUpdate("PAID")}
+                  disabled={isUpdating || isRecheckingBakong}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition cursor-pointer disabled:opacity-50"
+                >
+                  <CreditCard className="h-3.5 w-3.5" />
+                  <span>Mark Payment Paid</span>
+                </button>
+              </>
             )}
 
             {currentStatus !== "CANCELLED" && currentStatus !== "DELIVERED" && (
